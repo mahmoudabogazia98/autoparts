@@ -1212,7 +1212,9 @@ app.use('/api', (req, res, next) => {
 app.get('/api/products', (req, res) => {
     // Same list for everyone and no cookies involved: let the CDN share it for a few seconds
     // so a burst of visitors does not reach the database at all.
-    res.set('Cache-Control', 'public, s-maxage=5, stale-if-error=120');
+    // The add-on allows only 5 connections in total, so the CDN is the real shield for a burst:
+    // one database read per 30s serves everyone, and a stale copy is preferred to an error.
+    res.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=60, stale-if-error=300');
     // Return all available products + sold products that were sold less than 47 hours ago,
     // together with the seller's verified badge and seller rating for the product card.
     const query = `
