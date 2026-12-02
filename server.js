@@ -972,6 +972,19 @@ app.put('/api/users/:id', (req, res) => {
 
 // --- API Endpoints ---
 
+const PRODUCTS_TTL_MS = 5000;
+const PRODUCTS_STALE_MS = 120000;
+const productsCache = { data: null, at: 0, inflight: null, gen: 0 };
+// Any successful change (listing, sold, delete, verification, rating, account type...) drops the cache.
+app.use('/api', (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'OPTIONS') {
+        res.on('finish', () => {
+            if (res.statusCode < 400) { productsCache.data = null; productsCache.gen++; }
+        });
+    }
+    next();
+});
+
 app.get('/api/products', (req, res) => {
     // Return all available products + sold products that were sold less than 47 hours ago,
     // together with the seller's verified badge and seller rating for the product card.
@@ -992,9 +1005,27 @@ app.get('/api/products', (req, res) => {
         OR (p.status = 'sold' AND p.sold_at > DATE_SUB(NOW(), INTERVAL 47 HOUR))
         ORDER BY p.date DESC
     `;
-    db.query(query, (err, results) => {
-        if (err) return res.status(500).json({ error: err.message });
-        res.json(results);
+    // Public list, identical for every visitor (no per-user fields), so it is safe to share.
+    // Cached 5s per instance, one DB query shared by all concurrent callers, and the last
+    // good copy (up to 2 min old) is served if the database is briefly unreachable.
+    const now = Date.now();
+    if (productsCache.data && now - productsCache.at < PRODUCTS_TTL_MS) {
+        return res.json(productsCache.data);
+    }
+    if (!productsCache.inflight) {
+        const gen = productsCache.gen;
+        productsCache.inflight = new Promise((resolve, reject) => {
+            db.query(query, (err, results) => err ? reject(err) : resolve(results));
+        }).then(results => {
+            if (gen === productsCache.gen) { productsCache.data = results; productsCache.at = Date.now(); }
+            return results;
+        }).finally(() => { productsCache.inflight = null; });
+    }
+    productsCache.inflight.then(results => res.json(results)).catch(err => {
+        if (productsCache.data && Date.now() - productsCache.at < PRODUCTS_STALE_MS) {
+            return res.json(productsCache.data);
+        }
+        res.status(500).json({ error: err.message });
     });
 });
 

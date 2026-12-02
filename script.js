@@ -7,6 +7,12 @@
 const translations = {
     en: {
         nav_brand: "AutoParts Hub",
+        auth_login_b1: "Search for any part fast",
+        auth_login_b2: "Talk to the seller directly",
+        auth_login_b3: "Verified sellers",
+        auth_reg_b1: "Individual or shop / workshop",
+        auth_reg_b2: "Direct messages between people",
+        auth_reg_b3: "Verification after owner review",
         search_placeholder: "Search for car parts...",
         search_btn: "Search",
         categories: "Categories",
@@ -200,6 +206,12 @@ const translations = {
     },
     ar: {
         nav_brand: "مركز قطع الغيار",
+        auth_login_b1: "ابحث عن أي قطعة بسرعة",
+        auth_login_b2: "كلّم البائع مباشرة",
+        auth_login_b3: "بائعين موثّقين",
+        auth_reg_b1: "فرد أو محل / ورشة",
+        auth_reg_b2: "رسائل مباشرة بين الناس",
+        auth_reg_b3: "توثيق بعد مراجعة المالك",
         search_placeholder: "ابحث عن قطع الغيار...",
         search_btn: "بحث",
         categories: "الأقسام",
