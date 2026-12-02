@@ -5443,3 +5443,27 @@ a.seller-info:hover .seller-avatar {
 
 /* The dropzone shows the field name itself, so the original label is not repeated */
 .file-drop-source-label { display: none; }
+
+/* Full profile review: identity, listings and the verification documents */
+.admin-verif-card { border: 1px solid var(--border-color); border-radius: 12px; padding: 12px 14px; background: var(--bg-secondary); }
+.admin-verif-card ul { margin: 8px 0 10px; padding-inline-start: 18px; font-size: 0.9rem; }
+.admin-verif-card li { margin-bottom: 3px; }
+.admin-verif-docs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+.admin-verif-doc {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    text-decoration: none; color: var(--secondary-color); font-size: 0.7rem;
+}
+.admin-verif-doc img { width: 100%; height: 78px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-color); }
+.admin-verif-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.admin-verif-actions .btn { margin: 0; }
+@media (max-width: 600px) {
+    .admin-verif-doc img { height: 66px; }
+    .admin-verif-doc { font-size: 0.66rem; }
+}
+
+/* Full profile review page: one column on phones, long emails wrap */
+#userDetailBody { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+    .admin-user-grid { grid-template-columns: 1fr !important; gap: 14px !important; }
+    #userDetailModal .modal-content { max-height: 92vh; }
+}

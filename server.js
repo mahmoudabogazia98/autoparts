@@ -2387,7 +2387,9 @@ app.get('/api/admin/users/:id/detail', async (req, res) => {
         const [reports] = await dbp.query(
             "SELECT COUNT(*) AS total FROM reports WHERE target_type = 'user' AND target_id = ?", [userId]);
         const [verification] = await dbp.query(
-            'SELECT id, shop_name, shop_phone, location, status, reject_reason, created_at FROM verification_requests WHERE user_id = ? ORDER BY id DESC LIMIT 1', [userId]);
+            `SELECT id, shop_name, shop_phone, location, status, reject_reason, created_at,
+                    sign_image, back_image, id_front_image, id_number, id_name
+             FROM verification_requests WHERE user_id = ? ORDER BY id DESC LIMIT 1`, [userId]);
 
         res.json({
             user: users[0],

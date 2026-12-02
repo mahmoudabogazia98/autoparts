@@ -366,7 +366,7 @@
                                 ${v.back_image ? '<a href="' + v.back_image + '" target="_blank" rel="noopener" title="' + t('ID back', 'ظهر البطاقة') + '"><img src="' + v.back_image + '" alt=""><span>' + t('ID back', 'ظهر البطاقة') + '</span></a>' : ''}
                             </div>
                         </td>
-                        <td><span class="admin-status ${v.status}">${v.status}</span>${v.reject_reason ? '<br><span class="muted">' + v.reject_reason + '</span>' : ''}</td>
+                        <td><span class="admin-status ${v.status}">${verifStatusLabel(v.status)}</span>${v.reject_reason ? '<br><span class="muted">' + v.reject_reason + '</span>' : ''}</td>
                         <td>${fmtDateTime(v.created_at)}</td>
                         <td>${pending ? `
                             <button class="btn btn-sm btn-primary" onclick="adminReviewVerification(${v.id}, 'approve')">${t('Approve', 'موافقة')}</button>
@@ -402,23 +402,63 @@
                     <tbody>${body || '<tr><td colspan="7" class="muted">' + t('No reports', 'لا يوجد بلاغات') + '</td></tr>'}</tbody>`;
             }
 
+            function verifStatusLabel(status) {
+                return status === 'pending' ? t('Pending review', 'قيد المراجعة')
+                    : status === 'approved' ? t('Approved', 'مقبول')
+                    : status === 'rejected' ? t('Rejected', 'مرفوض')
+                    : status;
+            }
+
+            function renderUserVerification(v) {
+                if (!v) return '<p class="muted">' + t('No verification request yet.', 'لسه مفيش طلب توثيق.') + '</p>';
+                const shot = (src, label) => src
+                    ? `<a class="admin-verif-doc" href="${src}" target="_blank" rel="noopener" title="${label}"><img src="${src}" alt=""><span>${label}</span></a>`
+                    : '';
+                const pending = v.status === 'pending';
+                return `
+                    <div class="admin-verif-card">
+                        <p><span class="admin-status ${v.status}">${verifStatusLabel(v.status)}</span> <span class="muted">${fmtDateTime(v.created_at)}</span></p>
+                        <ul>
+                            <li>${t('Shop', 'المحل')}: ${v.shop_name || '-'}</li>
+                            <li>${t('Shop phone', 'تليفون المحل')}: ${v.shop_phone || '-'}</li>
+                            <li>${t('Location', 'المكان')}: ${v.location || '-'}</li>
+                            <li>${t('ID number', 'رقم البطاقة')}: ${v.id_number ? num(v.id_number) : '-'}</li>
+                            <li>${t('Name on card', 'الاسم في البطاقة')}: ${v.id_name || '-'}</li>
+                            ${v.reject_reason ? '<li>' + t('Reject reason', 'سبب الرفض') + ': ' + v.reject_reason + '</li>' : ''}
+                        </ul>
+                        <div class="admin-verif-docs">
+                            ${shot(v.sign_image, t('Shop sign', 'لافتة المحل'))}
+                            ${shot(v.id_front_image, t('ID front', 'وش البطاقة'))}
+                            ${shot(v.back_image, t('ID back', 'ظهر البطاقة'))}
+                        </div>
+                        ${pending ? `<div class="admin-verif-actions">
+                            <button class="btn btn-sm btn-primary" onclick="adminReviewVerification(${v.id}, 'approve')">${t('Approve verification', 'موافقة على التوثيق')}</button>
+                            <button class="btn btn-sm btn-danger" onclick="adminReviewVerification(${v.id}, 'reject')">${t('Reject', 'رفض')}</button>
+                        </div>` : ''}
+                    </div>`;
+            }
+
             function renderUserDetail(d) {
                 const u = d.user || {};
                 const rows = (list) => list.length
                     ? list.map(x => `<li>${x}</li>`).join('')
                     : '<li class="muted">' + t('None', 'مفيش') + '</li>';
+                const listingStatus = st => st === 'available' ? t('Available', 'متاح')
+                    : st === 'sold' ? t('Sold', 'مباع')
+                    : st === 'hidden' ? t('Hidden', 'مخفي')
+                    : st;
                 const listings = (d.listings || []).map(p =>
-                    `<li>#${p.id} ${p.name_ar || p.name_en || ''} - ${formatPrice(p.price)} - ${p.status}</li>`).join('');
+                    `<li>#${p.id} ${p.name_ar || p.name_en || ''} - ${formatPrice(p.price)} - ${listingStatus(p.status)}</li>`).join('');
                 const received = (d.ratings_received || []).map(r =>
                     `<li>${'★'.repeat(Number(r.stars) || 0)} ${r.comment || ''} <span class="muted">(${r.ratee_role} from ${r.from_name || '-'})</span></li>`).join('');
                 const given = (d.ratings_given || []).map(r =>
                     `<li>${'★'.repeat(Number(r.stars) || 0)} ${r.comment || ''} <span class="muted">(${r.ratee_role} to ${r.to_name || '-'})</span></li>`).join('');
                 el('userDetailBody').innerHTML = `
                     <h2 style="margin-bottom:6px;">${u.full_name || '-'} ${Number(u.verified) === 1 ? '<span class="verified-badge"><i class="fas fa-circle-check"></i></span>' : ''}</h2>
-                    <p class="muted" style="margin-bottom:16px;">#${u.id} | ${u.role === 'admin' ? t('Admin', 'أدمن') : t('User', 'مستخدم')}
+                    <p class="muted" style="margin-bottom:16px;">#${u.id} | ${u.account_type === 'shop' ? t('Shop', 'محل') : t('Individual', 'فرد')} | ${u.role === 'admin' ? t('Admin', 'أدمن') : t('User', 'مستخدم')}
                         ${Number(u.is_suspended) === 1 ? '| ' + t('Suspended', 'موقوف') : ''}
                         ${Number(u.verified) === 1 ? '| ' + t('Verified', 'موثّق') : '| ' + t('Not verified', 'غير موثّق')}</p>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px;">
+                    <div class="admin-user-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:18px;">
                         <div>
                             <h3>${t('Account', 'الحساب')}</h3>
                             <ul>
@@ -435,9 +475,7 @@
                         </div>
                         <div>
                             <h3>${t('Verification', 'التوثيق')}</h3>
-                            <ul>${rows(d.verification
-                                ? [d.verification.status + ' - ' + (d.verification.shop_name || '') + (d.verification.reject_reason ? ' (' + d.verification.reject_reason + ')' : '')]
-                                : [])}</ul>
+                            ${renderUserVerification(d.verification)}
                             <h3 style="margin-top:14px;">${t('Ratings received', 'تقييمات عليه')}</h3>
                             <ul>${received || '<li class="muted">' + t('None', 'مفيش') + '</li>'}</ul>
                             <h3 style="margin-top:14px;">${t('Ratings given', 'تقييمات منه')}</h3>
@@ -451,6 +489,7 @@
                         ${u.role === 'admin' ? '' : `<button class="btn btn-sm ${Number(u.is_suspended) === 1 ? 'btn-primary' : 'btn-outline'}" onclick="adminSetSuspended(${u.id}, ${Number(u.is_suspended) === 1 ? 0 : 1}, '${(u.full_name || '').replace(/'/g, '')}')">${Number(u.is_suspended) === 1 ? t('Reinstate', 'رجّعه') : t('Suspend', 'إيقاف')}</button>`}
                         <button class="btn btn-sm btn-outline" onclick="adminSetVerified(${u.id}, ${Number(u.verified) === 1 ? 0 : 1})">${Number(u.verified) === 1 ? t('Remove badge', 'إزالة التوثيق') : t('Verify', 'توثيق')}</button>
                     </div>`;
+                el('userDetailModal').dataset.userId = u.id || '';
                 el('userDetailModal').style.display = 'block';
             }
 
@@ -538,7 +577,9 @@
                         body: JSON.stringify({ decision: decision, reason: reason.trim() })
                     });
                     showToast(decision === 'approve' ? t('Seller verified', 'تم توثيق البائع') : t('Request rejected', 'تم رفض الطلب'), 'success');
+                    const openId = Number(el('userDetailModal').dataset.userId || 0);
                     loadAll();
+                    if (openId) adminOpenUser(openId);
                 } catch (err) { showToast(err.message, 'error'); }
             };
 
