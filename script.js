@@ -1943,6 +1943,26 @@ function renderCategoryRow() {
         });
     }
     updateCategoryCounts();
+    // Phones get one select instead of a row that can be scrolled half out of view
+    const select = document.getElementById('categorySelect');
+    if (select) {
+        select.innerHTML = PRODUCT_CATEGORIES.map(cat => {
+            const n = categoryCount(cat);
+            const label = translations[currentLang]['cat_' + cat] || cat;
+            const count = n > 0 ? ' (' + localizeDigits(n) + ')' : '';
+            return '<option value="' + cat + '">' + label + count + '</option>';
+        }).join('');
+        select.value = activeCategory;
+        if (!select.dataset.wired) {
+            select.dataset.wired = '1';
+            select.addEventListener('change', () => {
+                activeCategory = select.value;
+                const grid = document.getElementById('productsGrid');
+                if (grid) renderProducts('', select.value);
+                if (grid) grid.scrollIntoView({ block: 'start', behavior: 'smooth' });
+            });
+        }
+    }
     // the highlighted chip always follows the category actually being shown
     row.querySelectorAll('.category-chip').forEach(b => {
         const on = b.dataset.cat === activeCategory;
