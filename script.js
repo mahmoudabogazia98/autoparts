@@ -782,7 +782,7 @@ window.openProductDetail = openProductDetail;
 
 // Role rules: individuals post part requests, shops post listings.
 function roleNoteFor(kind) {
-    if (kind === 'individual_no_listings') {
+    if (String(kind).indexOf('individual') === 0) {
         return currentLang === 'en'
             ? 'Your account is an individual, so listing parts on the home page is for shop accounts. You can post a part request instead and sellers will reply to you.'
             : '\u062d\u0633\u0627\u0628\u0643 \u0645\u0633\u062c\u0644 \u0643\u0641\u0631\u062f\u060c \u0641\u0631\u0641\u0639 \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0641\u064a \u0627\u0644\u0647\u0648\u0645 \u0645\u062a\u0627\u062d \u0644\u062d\u0633\u0627\u0628\u0627\u062a \u0627\u0644\u0645\u062d\u0644\u0627\u062a \u0628\u0633. \u062a\u0642\u062f\u0631 \u062a\u0646\u0634\u0631 \u0637\u0644\u0628 \u0642\u0637\u0639\u0629 \u0648\u0627\u0644\u0628\u0627\u0626\u0639\u064a\u0646 \u0647\u064a\u0631\u062f\u0648\u0627 \u0639\u0644\u064a\u0643.';
