@@ -761,7 +761,8 @@ function localizeDigits(value) {
 // Prices are shown in Egyptian pounds (EGP) everywhere on the site
 function formatPrice(value) {
     const amount = Number(value) || 0;
-    const text = amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const whole = Math.abs(amount * 100 % 100) < 0.005 || Math.abs(amount * 100 % 100) > 99.995;
+    const text = amount.toLocaleString('en-US', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 });
     return currentLang === 'en' ? `EGP ${text}` : `${localizeDigits(text)} ج.م`;
 }
 let currentTheme = localStorage.getItem('theme') || 'light';
@@ -2712,7 +2713,7 @@ async function renderSalesChart() {
                 labels: labels,
                 datasets: [
                     {
-                        label: currentLang === 'ar' ? 'الأرباح ($)' : 'Revenue ($)',
+                        label: currentLang === 'ar' ? 'الأرباح (ج.م)' : 'Revenue (EGP)',
                         data: revenueData,
                         borderColor: '#0984e3',
                         backgroundColor: gradientRevenue,
@@ -2765,7 +2766,7 @@ async function renderSalesChart() {
                                 let label = context.dataset.label || '';
                                 if (label) label += ': ';
                                 if (context.datasetIndex === 0) {
-                                    label += '$' + context.parsed.y.toLocaleString();
+                                    label += currentLang === 'ar' ? localizeDigits(context.parsed.y.toLocaleString('en-US')) + ' ج.م' : 'EGP ' + context.parsed.y.toLocaleString('en-US');
                                 } else {
                                     label += context.parsed.y;
                                 }
@@ -2786,7 +2787,7 @@ async function renderSalesChart() {
                         },
                         ticks: { 
                             font: { family: 'Cairo' },
-                            callback: value => '$' + value
+                            callback: value => currentLang === 'ar' ? localizeDigits(value) : value
                         },
                         grid: { color: 'rgba(0,0,0,0.05)' }
                     },
