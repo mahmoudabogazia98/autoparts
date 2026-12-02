@@ -1905,9 +1905,16 @@ app.delete('/api/admin/users/:id', (req, res) => {
                     if (Number(h.deals) + Number(h.deal_ratings) + Number(h.plain_ratings) > 0) {
                         return res.status(409).json({ error: 'This account has confirmed deals or ratings, so the evidence copy is kept' });
                     }
-                    db.query('DELETE FROM message_history WHERE is_test = 1 AND (sender_id = ? OR recipient_id = ?)', [targetId, targetId], (pErr, pRes) => {
-                        if (pErr) return res.status(500).json({ error: pErr.message });
-                        afterPurge(pRes.affectedRows);
+                    // If this person ever talked to an account that is not a test account, the copies are real evidence
+                    db.query("SELECT COUNT(*) AS c FROM message_history WHERE is_test = 0 AND (sender_id = ? OR recipient_id = ?)", [targetId, targetId], (rErr2, rRows2) => {
+                        if (rErr2) return res.status(500).json({ error: rErr2.message });
+                        if (Number(rRows2[0].c) > 0) {
+                            return res.status(409).json({ error: 'This account took part in a real conversation, so the evidence copy is kept' });
+                        }
+                        db.query('DELETE FROM message_history WHERE is_test = 1 AND (sender_id = ? OR recipient_id = ?)', [targetId, targetId], (pErr, pRes) => {
+                            if (pErr) return res.status(500).json({ error: pErr.message });
+                            afterPurge(pRes.affectedRows);
+                        });
                     });
                 });
         });
