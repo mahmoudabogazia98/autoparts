@@ -1696,9 +1696,9 @@ function renderRealStats() {
     }
     const set = (id, en, ar) => { const e = document.getElementById(id); if (e) e.textContent = currentLang === 'en' ? en : ar; };
     set('statListingsLabel', 'Listings available now', 'إعلانات متاحة دلوقتي');
-    set('statUsers', '5K+', '+5K');
+    set('statUsers', '5K+', '+٥ آلاف');
     set('statUsersLabel', 'Happy Users', 'مستخدم مبسوط');
-    set('statSupport', '24/7', '24/7');
+    set('statSupport', '24/7', '٢٤/٧');
     set('statSupportLabel', 'Fast Support', 'دعم سريع');
 }
 
