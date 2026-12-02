@@ -506,8 +506,8 @@
                     try {
                         const res = await fetch(API_URL + '/messages/conversations');
                         if (res.status === 401) {
-                            // Signed out: a clear way in instead of an empty conversation list
-                            el('conversationsList').innerHTML = guestHintHTML(t('Log in to see your conversations and agree on a part with the seller.', 'سجّل دخولك عشان تشوف محادثاتك وتتفق مع البائع على القطعة.'));
+                            // Signed out: the thread pane carries the prompt, the list stays quiet
+                            el('conversationsList').innerHTML = '<p class="muted" style="padding:16px;">' + t('Log in to see your conversations.', 'سجّل دخولك عشان تشوف محادثاتك.') + '</p>';
                             return;
                         }
                         if (!res.ok) throw new Error('conversations ' + res.status);
