@@ -405,7 +405,8 @@ const initializeDB = async () => {
             ["ALTER TABLE users ADD COLUMN verified TINYINT(1) DEFAULT 0", 'users.verified'],
             ["ALTER TABLE users ADD COLUMN is_suspended TINYINT(1) DEFAULT 0", 'users.is_suspended'],
             ["ALTER TABLE users ADD COLUMN shop_name VARCHAR(255) DEFAULT NULL", 'users.shop_name'],
-            ["ALTER TABLE users ADD COLUMN account_type VARCHAR(20) DEFAULT 'individual'", 'users.account_type']
+            ["ALTER TABLE users ADD COLUMN account_type VARCHAR(20) DEFAULT 'individual'", 'users.account_type'],
+            ["ALTER TABLE verification_requests ADD COLUMN back_image LONGTEXT NULL", 'verification_requests.back_image']
         ];
         for (const [sql, label] of columnMigrations) {
             try {
@@ -425,6 +426,7 @@ const initializeDB = async () => {
                 user_id INT,
                 shop_name VARCHAR(255) NOT NULL,
                 sign_image LONGTEXT NOT NULL,
+                back_image LONGTEXT NULL,
                 shop_phone VARCHAR(50) NOT NULL,
                 location VARCHAR(255),
                 status VARCHAR(20) DEFAULT 'pending',
@@ -2315,8 +2317,20 @@ app.post('/api/verification-request', requireAuth, (req, res) => {
     const shopPhone = String(req.body.shop_phone || '').trim();
     const location = String(req.body.location || '').trim();
 
+    const backImage = String(req.body.back_image || '');
     if (!shopName || !signImage || !shopPhone) {
-        return res.status(400).json({ error: 'Shop name, a photo of the shop sign and a shop phone are required' });
+        return res.status(400).json({ error: 'A name, a photo and a phone number are required' });
+    }
+    if (backImage && (backImage.length < 100 || !/^data:image\//.test(backImage))) {
+        return res.status(400).json({ error: 'The second photo could not be read. Please upload a JPG or PNG image.' });
+    }
+    if (backImage.length > MAX_IMAGE_CHARS) {
+        return res.status(413).json({
+            error: 'Image too large',
+            code: 'IMAGE_TOO_LARGE',
+            message_ar: 'الصورة كبيرة أوي. اختار صورة أصغر (أقل من 300 كيلوبايت) وجرب تاني.',
+            message_en: 'That photo is too large. Please choose one under 300 KB and try again.'
+        });
     }
     if (signImage.length < 100 || !/^data:image\//.test(signImage)) {
         return res.status(400).json({ error: 'The photo could not be read. Please upload a JPG or PNG image.' });
@@ -2336,8 +2350,8 @@ app.post('/api/verification-request', requireAuth, (req, res) => {
             return res.status(409).json({ error: 'You already have a verification request waiting for review' });
         }
         db.query(
-            'INSERT INTO verification_requests (user_id, shop_name, sign_image, shop_phone, location, status) VALUES (?, ?, ?, ?, ?, ?)',
-            [req.userId, shopName, signImage, shopPhone, location || null, 'pending'],
+            'INSERT INTO verification_requests (user_id, shop_name, sign_image, back_image, shop_phone, location, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [req.userId, shopName, signImage, backImage || null, shopPhone, location || null, 'pending'],
             (insertErr, result) => {
                 if (insertErr) return res.status(500).json({ error: insertErr.message });
                 res.status(201).json({ message: 'Verification request sent', id: result.insertId, status: 'pending' });

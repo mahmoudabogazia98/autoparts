@@ -76,7 +76,7 @@
                     <a href="#" class="active" data-i18n="my_listings" id="showListingsBtn">My Listings</a>
                     <a href="#" data-i18n="my_requests_sidebar" id="showRequestsBtn">My Part Requests</a>
                     <a href="#" data-i18n="profile_settings" id="showProfileBtn">Profile Settings</a>
-                    <a href="#" id="showVerificationBtn">طلب توثيق البائع</a>
+                    <a href="#" id="showVerificationBtn"><span id="verifLinkText">طلب توثيق البائع</span></a>
                     <a href="requests.html" data-i18n="requests_title">View Part Requests</a>
                     <a href="#" data-i18n="upload_new" id="openUploadBtn">Upload New Product</a>
                     <a href="index.html" data-i18n="nav_brand">Back to Home</a>
@@ -211,7 +211,7 @@
                             </div>
                         </form>
 
-                        <div class="shop-photos-editor" style="margin-top:28px;">
+                        <div class="shop-photos-editor" id="shopPhotosEditor" style="margin-top:28px;">
                             <h3 data-i18n="shop_photos_manage">صور المحل</h3>
                             <p class="section-desc" data-i18n="shop_photos_desc">أضف صور لمحلك أو ورشتك، وتظهر في بروفايلك للناس.</p>
                             <div id="shopPhotosEditorGrid" class="shop-photos-grid"></div>
@@ -261,13 +261,18 @@
                             <input type="tel" id="verifShopPhone" required placeholder="مثال: 0403333333">
                         </div>
                         <div class="form-group">
-                            <label for="verifLocation">مكان المحل</label>
+                            <label for="verifLocation" id="verifLocationLabel">مكان المحل</label>
                             <input type="text" id="verifLocation" placeholder="مثال: طنطا، الغربية">
                         </div>
                         <div class="form-group">
                             <label for="verifSignInput" id="verifSignLabel">صورة لافتة المحل</label>
                             <input type="file" id="verifSignInput" accept="image/*" required>
                             <div id="verifSignPreview" class="image-preview-box-elegant" style="margin-top:10px;"></div>
+                        </div>
+                        <div class="form-group" id="verifBackGroup" style="display:none;">
+                            <label for="verifBackInput" id="verifBackLabel">صورة بطاقة الرقم القومي (ظهر)</label>
+                            <input type="file" id="verifBackInput" accept="image/*">
+                            <div id="verifBackPreview" class="image-preview-box-elegant" style="margin-top:10px;"></div>
                         </div>
                         <div class="form-actions">
                             <button type="submit" class="btn btn-primary btn-lg" id="verifSubmitBtn">ابعت طلب التوثيق</button>
@@ -517,6 +522,21 @@
             const signInput = document.getElementById('verifSignInput');
             const preview = document.getElementById('verifSignPreview');
             let signData = '';
+            let backData = '';
+            const backInput = document.getElementById('verifBackInput');
+            const backPreview = document.getElementById('verifBackPreview');
+            if (backInput) {
+                backInput.addEventListener('change', function () {
+                    const file = backInput.files && backInput.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = function () {
+                        backData = String(reader.result);
+                        backPreview.innerHTML = '<img src="' + backData + '" alt="" style="max-width:220px; border-radius:10px;">';
+                    };
+                    reader.readAsDataURL(file);
+                });
+            }
 
             signInput.addEventListener('change', function () {
                 const file = signInput.files && signInput.files[0];
@@ -560,6 +580,7 @@
             form.addEventListener('submit', async function (e) {
                 e.preventDefault();
                 if (!signData) { const lbl = document.getElementById('verifSignLabel'); showStatus('لازم ترفع ' + ((lbl && lbl.textContent) || 'الصورة') + '.', false); return; }
+                if (backInput && backInput.offsetParent !== null && !backData) { showStatus('لازم ترفع صورة ظهر البطاقة كمان.', false); return; }
                 const btn = document.getElementById('verifSubmitBtn');
                 btn.disabled = true;
                 try {
@@ -570,7 +591,8 @@
                             shop_name: document.getElementById('verifShopName').value.trim(),
                             shop_phone: document.getElementById('verifShopPhone').value.trim(),
                             location: document.getElementById('verifLocation').value.trim(),
-                            sign_image: signData
+                            sign_image: signData,
+                            back_image: backData || null
                         })
                     });
                     const data = await res.json().catch(() => ({}));

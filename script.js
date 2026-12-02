@@ -813,12 +813,24 @@ function applyVerificationCopy() {
         if (phoneLabel) phoneLabel.textContent = 'رقم تليفون المحل (أرضي أو موبايل المحل)';
         if (signLabel) signLabel.textContent = 'صورة لافتة المحل';
         if (nameInput) nameInput.placeholder = 'مثال: مركز النجار لقطع الغيار';
+        const backGroupShop = document.getElementById('verifBackGroup');
+        if (backGroupShop) backGroupShop.style.display = 'none';
+        const locShop = document.getElementById('verifLocationLabel');
+        if (locShop) locShop.textContent = 'مكان المحل';
+        const linkShop = document.getElementById('verifLinkText');
+        if (linkShop) linkShop.textContent = 'طلب توثيق البائع';
     } else {
         intro.textContent = 'لو حسابك فردي، ابعت صورة بطاقة الرقم القومي (وش البطاقة اللي فيه صورتك) ورقم تليفونك، والمالك هيراجع الطلب ويفعّل علامة التوثيق على بروفايلك.';
         if (nameLabel) nameLabel.textContent = 'الاسم بالكامل (زي ما هو مكتوب في البطاقة)';
         if (phoneLabel) phoneLabel.textContent = 'رقم تليفونك';
         if (signLabel) signLabel.textContent = 'صورة بطاقة الرقم القومي (وش)';
         if (nameInput) nameInput.placeholder = 'مثال: محمود محمد أحمد';
+        const backGroup = document.getElementById('verifBackGroup');
+        if (backGroup) backGroup.style.display = '';
+        const locLabel = document.getElementById('verifLocationLabel');
+        if (locLabel) locLabel.textContent = 'المكان (المحافظة والمدينة)';
+        const linkText = document.getElementById('verifLinkText');
+        if (linkText) linkText.textContent = 'توثيق الحساب';
     }
 }
 window.applyVerificationCopy = applyVerificationCopy;
@@ -866,6 +878,8 @@ function applyRoleUi() {
 
     // Dashboard: the sidebar upload entry follows the same rule.
     if (file === 'dashboard.html') {
+        // Shop photos and the shop-sign verification are for shops only
+        setVisible('shopPhotosEditor', !signedIn || isShop);
         setVisible('openUploadBtn', !signedIn || isShop);
         if (signedIn && !isShop) {
             setVisible('dashboardUploadLimit', false);

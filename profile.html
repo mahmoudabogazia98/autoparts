@@ -248,7 +248,7 @@
 
                 // Shop photos
                 const photos = profileData.shop_photos || [];
-                el('pubShopPhotosSection').style.display = photos.length ? 'block' : 'none';
+                el('pubShopPhotosSection').style.display = (photos.length && u.account_type === 'shop') ? 'block' : 'none';
                 el('pubShopPhotosTitle').textContent = t('Shop photos', 'صور المحل');
                 el('pubShopPhotosGrid').innerHTML = photos.map(p =>
                     '<div class="shop-photo"><img src="' + p.image + '" alt="' + (p.caption || '') + '"></div>'
