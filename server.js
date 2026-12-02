@@ -417,28 +417,65 @@ setInterval(archiveOldSoldProducts, 60 * 60 * 1000); // 1 hour interval
 
 // Simple Rate Limiter for Auth Routes
 const loginAttempts = new Map();
+
+// Only failed sign-ins count, and the counter is keyed per IP + email so that
+// different people behind one mobile carrier IP do not lock each other out.
+const LOGIN_FAILURE_LIMIT = 20;      // failed attempts allowed...
+const LOGIN_WINDOW_MS = 15 * 60 * 1000; // ...within this window
+const REGISTER_LIMIT = 10;           // new accounts per IP in the same window
+
+function clientIp(req) {
+    return String((req.headers['x-forwarded-for'] || req.ip || '')).split(',')[0].trim();
+}
+
+function attemptKey(req, email) {
+    return clientIp(req) + '|' + String(email || '').toLowerCase();
+}
+
+function isLimited(key, limit) {
+    const entry = loginAttempts.get(key);
+    if (!entry) return false;
+    if (Date.now() - entry.firstAttempt > LOGIN_WINDOW_MS) {
+        loginAttempts.delete(key);
+        return false;
+    }
+    return entry.count >= limit;
+}
+
+function recordAttempt(key) {
+    const entry = loginAttempts.get(key);
+    if (!entry || Date.now() - entry.firstAttempt > LOGIN_WINDOW_MS) {
+        loginAttempts.set(key, { count: 1, firstAttempt: Date.now() });
+    } else {
+        entry.count++;
+    }
+}
+
+function clearAttempts(key) {
+    loginAttempts.delete(key);
+}
+
+function tooManyAttempts(res) {
+    return res.status(429).json({
+        error: 'Too many attempts. Please try again in 15 minutes.',
+        message_ar: 'محاولات كثيرة جدًا. جرّب تاني بعد 15 دقيقة.',
+        message_en: 'Too many attempts. Please try again in 15 minutes.'
+    });
+}
+
+// Guards the login form: only failed attempts are counted, and a successful login clears them.
 const authRateLimiter = (req, res, next) => {
-    const ip = req.ip;
-    const now = Date.now();
-    const limit = 5; // 5 attempts
-    const windowMs = 15 * 60 * 1000; // 15 minutes
+    const key = attemptKey(req, req.body && req.body.email);
+    req.attemptKey = key;
+    if (isLimited(key, LOGIN_FAILURE_LIMIT)) return tooManyAttempts(res);
+    next();
+};
 
-    if (!loginAttempts.has(ip)) {
-        loginAttempts.set(ip, { count: 1, firstAttempt: now });
-        return next();
-    }
-
-    const attempts = loginAttempts.get(ip);
-    if (now - attempts.firstAttempt > windowMs) {
-        loginAttempts.set(ip, { count: 1, firstAttempt: now });
-        return next();
-    }
-
-    attempts.count++;
-    if (attempts.count > limit) {
-        return res.status(429).json({ error: 'Too many attempts. Please try again in 15 minutes.' });
-    }
-
+// Guards the register form: every new account counts against the IP.
+const registerRateLimiter = (req, res, next) => {
+    const key = clientIp(req) + '|register';
+    if (isLimited(key, REGISTER_LIMIT)) return tooManyAttempts(res);
+    recordAttempt(key);
     next();
 };
 
@@ -567,7 +604,7 @@ app.get('/api/users/me/:id', async (req, res) => {
     }
 });
 
-app.post('/api/register', authRateLimiter, async (req, res) => {
+app.post('/api/register', registerRateLimiter, async (req, res) => {
     try {
         const { full_name, email, password, phone, address } = req.body;
         
@@ -635,6 +672,7 @@ app.post('/api/login', authRateLimiter, (req, res) => {
         
         if (results.length === 0) {
             console.log(`[LOGIN FAILED] User not found: ${email}`);
+            if (req.attemptKey) recordAttempt(req.attemptKey);
             return res.status(401).json({ error: 'Invalid email or password' });
         }
         
@@ -646,11 +684,12 @@ app.post('/api/login', authRateLimiter, (req, res) => {
             
             if (!isMatch) {
                 console.log(`[LOGIN FAILED] Password mismatch for: ${email}`);
-                // Debug (REMOVE IN PRODUCTION): console.log(`Input: "${password}", Stored Hash: "${user.password}"`);
+                if (req.attemptKey) recordAttempt(req.attemptKey);
                 return res.status(401).json({ error: 'Invalid email or password' });
             }
             
             console.log(`[LOGIN SUCCESS] User: ${email}, ID: ${user.id}`);
+            if (req.attemptKey) clearAttempts(req.attemptKey);
             setSessionCookie(req, res, user.id);
             res.json({ 
                 message: 'Login successful', 
@@ -821,6 +860,11 @@ app.post('/api/products', async (req, res) => {
         
         // 2. Insert Product using user's REGISTERED data
         const query = 'INSERT INTO products (user_id, name_en, name_ar, price, contact, category, \`condition\`, location, seller_name, date, image, isNew, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+        // The form sends the date, but never trust the client for a NOT NULL column
+        const productDate = (p.date && String(p.date).trim())
+            ? String(p.date).trim().slice(0, 10)
+            : new Date().toLocaleDateString('en-CA');
+
         const values = [
             userId, 
             p.name_en, 
@@ -831,7 +875,7 @@ app.post('/api/products', async (req, res) => {
             p.condition || 'New', 
             userData.address || 'Cairo', // Default to Cairo if address is null
             userData.full_name, // ALWAYS use registered name
-            p.date, 
+            productDate, 
             p.image, 
             p.isNew ? 1 : 0, 
             'available'
@@ -854,7 +898,8 @@ app.post('/api/products', async (req, res) => {
         });
     } catch (err) {
         console.error('❌ MySQL Product Upload Error:', err);
-        res.status(500).json({ error: `Database error: ${err.message}` });
+        console.error('[Product insert error]', err.message);
+        res.status(400).json({ error: 'Could not save the listing. Please check the fields and try again.' });
     }
 });
 
@@ -1342,6 +1387,28 @@ app.put('/api/admin/users/:id/verified', (req, res) => {
         if (err) return res.status(500).json({ error: err.message });
         if (result.affectedRows === 0) return res.status(404).json({ error: 'User not found' });
         res.json({ message: verified ? 'User verified' : 'Verification removed', verified: verified });
+    });
+});
+
+// Delete a user account and everything that belongs to it (listings, ratings, messages, photos)
+app.delete('/api/admin/users/:id', (req, res) => {
+    const targetId = Number(req.params.id);
+    if (!targetId) return res.status(400).json({ error: 'Invalid user id' });
+    if (targetId === Number(req.userId)) {
+        return res.status(400).json({ error: 'You cannot delete your own account' });
+    }
+    db.query('SELECT id, role FROM users WHERE id = ?', [targetId], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
+        if (rows[0].role === 'admin') {
+            return res.status(400).json({ error: 'Admin accounts cannot be deleted here' });
+        }
+        db.query('DELETE FROM sold_history WHERE user_id = ?', [targetId], () => {
+            db.query('DELETE FROM users WHERE id = ?', [targetId], (deleteErr, result) => {
+                if (deleteErr) return res.status(500).json({ error: deleteErr.message });
+                res.json({ message: 'User deleted', deleted: result.affectedRows });
+            });
+        });
     });
 });
 

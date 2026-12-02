@@ -206,6 +206,7 @@
                             <button class="btn btn-sm ${verified ? 'btn-outline' : 'btn-primary'}" onclick="adminSetVerified(${u.id}, ${verified ? 0 : 1})">
                                 ${verified ? t('Remove badge', 'إزالة التوثيق') : t('Verify', 'توثيق')}
                             </button>
+                            ${u.role === 'admin' ? '' : `<button class="btn btn-sm btn-danger" onclick="adminDeleteUser(${u.id}, '${(u.full_name || '').replace(/'/g, '')}')">${t('Delete', 'حذف')}</button>`}
                         </td>
                     </tr>`;
                 }).join('');
@@ -213,9 +214,9 @@
                     <thead><tr>
                         <th>#</th><th>${t('Name', 'الاسم')}</th><th>${t('Email', 'البريد')}</th><th>${t('Phone', 'الهاتف')}</th>
                         <th>${t('Listings', 'الإعلانات')}</th><th>${t('Rating', 'التقييم')}</th><th>${t('Joined', 'تاريخ التسجيل')}</th>
-                        <th>${t('Last seen', 'آخر ظهور')}</th><th>${t('Badge', 'التوثيق')}</th>
+                        <th>${t('Last seen', 'آخر ظهور')}</th><th>${t('Badge', 'التوثيق')}</th><th>${t('Actions', 'إجراءات')}</th>
                     </tr></thead>
-                    <tbody>${rows || '<tr><td colspan="9" class="muted">' + t('No users', 'لا يوجد مستخدمين') + '</td></tr>'}</tbody>`;
+                    <tbody>${rows || '<tr><td colspan="10" class="muted">' + t('No users', 'لا يوجد مستخدمين') + '</td></tr>'}</tbody>`;
             }
 
             function renderListings(listings) {
@@ -301,6 +302,17 @@
                         body: JSON.stringify({ verified: value })
                     });
                     showToast(value ? t('User verified', 'تم توثيق المستخدم') : t('Badge removed', 'تم إزالة التوثيق'), 'success');
+                    loadAll();
+                } catch (err) { showToast(err.message, 'error'); }
+            };
+
+            window.adminDeleteUser = async function (userId, name) {
+                const label = name || ('#' + userId);
+                if (!confirm(t('Delete ' + label + ' and all their listings, ratings and messages? This cannot be undone.',
+                               'حذف ' + label + ' وكل إعلاناته وتقييماته ورسائله؟ لا يمكن التراجع.'))) return;
+                try {
+                    await api('/admin/users/' + userId, { method: 'DELETE' });
+                    showToast(t('User deleted', 'تم حذف المستخدم'), 'success');
                     loadAll();
                 } catch (err) { showToast(err.message, 'error'); }
             };
