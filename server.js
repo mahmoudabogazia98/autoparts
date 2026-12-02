@@ -299,7 +299,8 @@ const initializeDB = async () => {
             ["ALTER TABLE users ADD COLUMN role VARCHAR(20) DEFAULT 'user'", 'users.role'],
             ["ALTER TABLE users ADD COLUMN last_seen_at DATETIME DEFAULT NULL", 'users.last_seen_at'],
             ["ALTER TABLE users ADD COLUMN verified TINYINT(1) DEFAULT 0", 'users.verified'],
-            ["ALTER TABLE users ADD COLUMN is_suspended TINYINT(1) DEFAULT 0", 'users.is_suspended']
+            ["ALTER TABLE users ADD COLUMN is_suspended TINYINT(1) DEFAULT 0", 'users.is_suspended'],
+            ["ALTER TABLE users ADD COLUMN shop_name VARCHAR(255) DEFAULT NULL", 'users.shop_name']
         ];
         for (const [sql, label] of columnMigrations) {
             try {
@@ -1545,7 +1546,7 @@ app.put('/api/admin/verifications/:id', (req, res) => {
         return res.status(400).json({ error: 'A reason is required so the seller knows why' });
     }
 
-    db.query('SELECT id, user_id, status FROM verification_requests WHERE id = ?', [id], (err, rows) => {
+    db.query('SELECT id, user_id, status, shop_name FROM verification_requests WHERE id = ?', [id], (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
         if (rows.length === 0) return res.status(404).json({ error: 'Request not found' });
         const request = rows[0];
@@ -1562,7 +1563,7 @@ app.put('/api/admin/verifications/:id', (req, res) => {
                     res.json({ message: status === 'approved' ? 'Seller verified' : 'Request rejected', status: status });
                 });
                 if (decision === 'approve') {
-                    db.query('UPDATE users SET verified = 1 WHERE id = ?', [request.user_id], (badgeErr) => {
+                    db.query('UPDATE users SET verified = 1, shop_name = COALESCE(?, shop_name) WHERE id = ?', [request.shop_name || null, request.user_id], (badgeErr) => {
                         if (badgeErr) return res.status(500).json({ error: badgeErr.message });
                         finish();
                     });
@@ -1611,7 +1612,7 @@ app.get('/api/admin/users/:id/detail', async (req, res) => {
     try {
         const dbp = db.promise();
         const [users] = await dbp.query(
-            `SELECT id, full_name, email, phone, address, bio, profile_image, role, verified, is_suspended,
+            `SELECT id, full_name, shop_name, email, phone, address, bio, profile_image, role, verified, is_suspended,
                     total_sold, created_at, last_seen_at
              FROM users WHERE id = ?`, [userId]);
         if (users.length === 0) return res.status(404).json({ error: 'User not found' });
@@ -1823,11 +1824,25 @@ app.post('/api/reports', requireAuth, (req, res) => {
         if (err) return res.status(500).json({ error: err.message });
         if (rows.length === 0) return res.status(404).json({ error: 'The reported item no longer exists' });
         db.query(
-            'INSERT INTO reports (reporter_id, target_type, target_id, reason, status) VALUES (?, ?, ?, ?, ?)',
-            [req.userId, targetType, targetId, reason, 'open'],
-            (insertErr, result) => {
-                if (insertErr) return res.status(500).json({ error: insertErr.message });
-                res.status(201).json({ message: 'Report sent', id: result.insertId });
+            "SELECT id FROM reports WHERE reporter_id = ? AND target_type = ? AND target_id = ? AND status = 'open' LIMIT 1",
+            [req.userId, targetType, targetId],
+            (openErr, openRows) => {
+                if (openErr) return res.status(500).json({ error: openErr.message });
+                if (openRows.length) {
+                    return res.status(409).json({
+                        error: 'You already reported this and the owner is looking at it',
+                        message_ar: 'إنت بلّغت عن الحاجة دي قبل كده والمالك بيراجعها.',
+                        message_en: 'You already reported this and the owner is looking at it.'
+                    });
+                }
+                db.query(
+                    'INSERT INTO reports (reporter_id, target_type, target_id, reason, status) VALUES (?, ?, ?, ?, ?)',
+                    [req.userId, targetType, targetId, reason, 'open'],
+                    (insertErr, result) => {
+                        if (insertErr) return res.status(500).json({ error: insertErr.message });
+                        res.status(201).json({ message: 'Report sent', id: result.insertId });
+                    }
+                );
             }
         );
     });
@@ -1841,7 +1856,7 @@ app.get('/api/profile/:id', async (req, res) => {
     if (!userId) return res.status(400).json({ error: 'Invalid user id' });
     try {
         const [users] = await db.promise().query(
-            'SELECT id, full_name, bio, address, profile_image, total_sold, verified, created_at FROM users WHERE id = ?',
+            'SELECT id, full_name, shop_name, bio, address, profile_image, total_sold, verified, created_at FROM users WHERE id = ?',
             [userId]
         );
         if (users.length === 0) return res.status(404).json({ error: 'User not found' });
