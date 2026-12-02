@@ -861,6 +861,12 @@ function applyRoleUi() {
     }
 }
 window.applyRoleUi = applyRoleUi;
+// Run it on its own too: some pages never reach the auth-UI path during init
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', applyRoleUi);
+} else {
+    applyRoleUi();
+}
 
 async function init() {
     // The dashboard is for signed-in users only: send visitors to the login page
