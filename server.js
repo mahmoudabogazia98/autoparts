@@ -106,10 +106,10 @@ const DB_TRANSIENT_CODES = [
 const db = mysql.createPool({
     ...dbConfig,
     waitForConnections: true,
-    connectionLimit: 2,
+    connectionLimit: 1,
     maxIdle: 1,
-    idleTimeout: 1000, // drop an idle link within a second so another instance can take the slot
-    queueLimit: 25,
+    idleTimeout: 500, // drop an idle link fast so another instance can take the slot
+    queueLimit: 10, // fail fast instead of queueing behind a full database account
     multipleStatements: true,
     connectTimeout: 8000,
     enableKeepAlive: true,
