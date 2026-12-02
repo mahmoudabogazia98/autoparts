@@ -1582,12 +1582,20 @@ function renderRealStats() {
     const n = document.getElementById('statListings');
     if (!n) return;
     if (!n.dataset.loaded) {
-        // Count from the unfiltered listing feed, not from whatever the search box is showing
-        fetch(API_URL + '/products').then(r => r.ok ? r.json() : []).then(list => {
-            const total = (Array.isArray(list) ? list : []).filter(p => !p.status || p.status === 'available').length;
-            n.dataset.loaded = '1';
-            n.textContent = total.toLocaleString(currentLang === 'en' ? 'en-US' : 'ar-EG');
-        }).catch(() => {});
+        // Count from the unfiltered listing feed. If the feed errors, keep the dash and retry instead of showing a false 0
+        const load = (attempt) => fetch(API_URL + '/products')
+            .then(r => r.ok ? r.json() : null)
+            .then(list => {
+                if (!Array.isArray(list)) {
+                    if (attempt < 3) return setTimeout(() => load(attempt + 1), 2500);
+                    return;
+                }
+                const total = list.filter(p => !p.status || p.status === 'available').length;
+                n.dataset.loaded = '1';
+                n.textContent = total.toLocaleString(currentLang === 'en' ? 'en-US' : 'ar-EG');
+            })
+            .catch(() => { if (attempt < 3) setTimeout(() => load(attempt + 1), 2500); });
+        load(0);
     }
     const set = (id, en, ar) => { const e = document.getElementById(id); if (e) e.textContent = currentLang === 'en' ? en : ar; };
     set('statListingsLabel', 'Listings available now', 'إعلانات متاحة دلوقتي');
