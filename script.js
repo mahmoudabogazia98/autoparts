@@ -214,7 +214,40 @@ const translations = {
         photo_deleted: "Photo deleted",
         photo_failed: "Could not add the photo",
         shop_photo_limit: "Shop photo limit reached (12 photos)",
-        trigger_welcome: "Welcome!"
+        trigger_welcome: "Welcome!",
+        details_label: "Details",
+        seller_label: "Seller",
+        edit_product_title: "Edit Product",
+        footer_support: "Help & Support",
+        how_it_works_badge: "Process",
+        how_it_works_title: "How AutoParts Hub Works",
+        post_request_subtitle: "Describe the part you need and let sellers come to you.",
+        show_less: "Show less",
+        step_1_title: "Search Part",
+        step_1_desc: "Browse our catalog of verified spare parts with smart filters.",
+        step_2_title: "Contact Seller",
+        step_2_desc: "Reach the seller straight away on WhatsApp or by phone.",
+        step_3_title: "Close Deal",
+        step_3_desc: "See the part yourself, check it, and finish the deal safely.",
+        trust_verified: "Verified sellers & encrypted data",
+        trust_no_fees: "No hidden costs or commissions",
+        part_name_ph: "e.g. V8 engine block",
+        bio_ph: "Tell us a bit about yourself...",
+        name_ph: "e.g. John Doe",
+        chat_assistant: "AutoParts Assistant",
+        copyright_line: "\u00a9 2026 AutoParts Hub. All rights reserved.",
+        upload_limit_value: "2 products",
+        home_title: "Home",
+        theme_title: "Toggle theme",
+        lang_title: "Toggle language",
+        admin_title: "Admin",
+        dashboard_title: "Dashboard",
+        logout_title: "Logout",
+        social_facebook: "Facebook",
+        social_twitter: "Twitter",
+        social_instagram: "Instagram",
+        social_linkedin: "LinkedIn",
+        shop_only_listings: "Listings are for shop accounts only.",
     },
     ar: {
         nav_brand: "مركز قطع الغيار",
@@ -419,7 +452,40 @@ const translations = {
         photo_deleted: "تم حذف الصورة",
         photo_failed: "مش قادر أضيف الصورة",
         shop_photo_limit: "وصلت للحد الأقصى (12 صورة)",
-        trigger_welcome: "مرحباً!"
+        trigger_welcome: "مرحباً!",
+        details_label: "التفاصيل",
+        seller_label: "البائع",
+        edit_product_title: "تعديل المنتج",
+        footer_support: "المساعدة والدعم",
+        how_it_works_badge: "الخطوات",
+        how_it_works_title: "مركز قطع الغيار بيشتغل إزاي",
+        post_request_subtitle: "اكتب القطعة اللي محتاجها وسيب البائعين يوصلولك.",
+        show_less: "اعرض أقل",
+        step_1_title: "دوّر على القطعة",
+        step_1_desc: "اتفرج على كتالوج قطع الغيار الموثّقة واستخدم الفلاتر الذكية.",
+        step_2_title: "كلّم البائع",
+        step_2_desc: "تواصل مع البائع على طول على واتساب أو بالتليفون.",
+        step_3_title: "اتفق واستلم",
+        step_3_desc: "شوف القطعة بنفسك واتأكد منها وخلّص الشراء بأمان.",
+        trust_verified: "بائعين موثّقين وبيانات مشفّرة",
+        trust_no_fees: "مفيش عمولات ولا مصاريف مخفية",
+        part_name_ph: "مثال: ماكينة V8",
+        bio_ph: "اكتب حاجة عن نفسك...",
+        name_ph: "مثال: محمود محمد أحمد",
+        chat_assistant: "مساعد مركز قطع الغيار",
+        copyright_line: "\u00a9 ٢٠٢٦ مركز قطع الغيار. جميع الحقوق محفوظة.",
+        upload_limit_value: "٢ منتجات",
+        home_title: "الرئيسية",
+        theme_title: "تغيير الوضع",
+        lang_title: "تغيير اللغة",
+        admin_title: "الإدارة",
+        dashboard_title: "لوحة التحكم",
+        logout_title: "خروج",
+        social_facebook: "فيسبوك",
+        social_twitter: "تويتر",
+        social_instagram: "إنستجرام",
+        social_linkedin: "لينكدإن",
+        shop_only_listings: "الإعلانات لحسابات المحلات بس.",
     }
 };
 
@@ -480,11 +546,19 @@ function fetchWithTimeout(url, options = {}, ms = 10000) {
 // --- State ---
 let currentLang = localStorage.getItem('lang') || 'ar'; // Default to Arabic for Egyptian users
 
+// Arabic mode writes numbers with Arabic-Indic digits (٠١٢٣٤٥٦٧٨٩), English mode with Latin ones
+const ARABIC_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+function localizeDigits(value) {
+    const text = String(value);
+    if (currentLang !== 'ar') return text;
+    return text.replace(/[0-9]/g, (d) => ARABIC_DIGITS[Number(d)]);
+}
+
 // Prices are shown in Egyptian pounds (EGP) everywhere on the site
 function formatPrice(value) {
     const amount = Number(value) || 0;
     const text = amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    return currentLang === 'en' ? `EGP ${text}` : `${text} ج.م`;
+    return currentLang === 'en' ? `EGP ${text}` : `${localizeDigits(text)} ج.م`;
 }
 let currentTheme = localStorage.getItem('theme') || 'light';
 let currentUser = JSON.parse(localStorage.getItem('currentUser')) || null;
@@ -649,7 +723,7 @@ function updateLimitUI() {
     // Update all limit counts in UI
     const countElements = document.querySelectorAll('.limit-count');
     countElements.forEach(el => {
-        el.textContent = remaining;
+        el.textContent = localizeDigits(remaining);
         el.style.transform = 'scale(1.2)';
         setTimeout(() => el.style.transform = 'scale(1)', 200);
     });
@@ -677,14 +751,20 @@ function updateLimitUI() {
         }
     });
 
-    // Show home badge if on home page
+    // The upload counters belong to shops only. An individual never uploads, so never show them.
+    const canUpload = !!(currentUser && currentUser.account_type === 'shop');
     const homeBadge = document.getElementById('homeUploadLimit');
     const dashBadge = document.getElementById('dashboardUploadLimit');
     const modalInfo = document.getElementById('uploadLimitInfo');
 
-    if (homeBadge) homeBadge.style.display = 'flex';
-    if (dashBadge) dashBadge.style.display = 'flex';
-    if (modalInfo) modalInfo.style.display = 'flex';
+    if (homeBadge) homeBadge.style.display = canUpload ? 'flex' : 'none';
+    if (dashBadge) dashBadge.style.display = canUpload ? 'flex' : 'none';
+    if (modalInfo) modalInfo.style.display = canUpload ? 'flex' : 'none';
+
+    // The upload entry points follow the same rule
+    document.querySelectorAll('#openUploadBtn, #openUploadBtnHome, .open-upload-btn, .upload-btn-group').forEach((node) => {
+        if (currentUser) node.style.display = canUpload ? '' : 'none';
+    });
 }
 
 // Global Storage Listener: Sync limits and auth state across multiple tabs
@@ -1071,7 +1151,7 @@ function fixGlobalDOM() {
                     <div class="chatbot-header">
                         <div class="chatbot-header-info">
                             <span class="status-dot"></span>
-                            <span>🤖 AutoParts Assistant</span>
+                            <span>🤖 ${translations[currentLang].chat_assistant}</span>
                         </div>
                         <button id="closeChat" class="chatbot-close-btn">×</button>
                     </div>
@@ -1492,9 +1572,9 @@ function updateAuthUI() {
         // Logged In State
         authContainers.forEach(container => {
             container.innerHTML = `
-                ${currentUser && currentUser.role === 'admin' ? `<a href="admin.html" class="btn btn-outline" title="Admin"><i class="fas fa-shield-halved"></i> <span>${currentLang === 'en' ? 'Admin' : 'الإدارة'}</span></a>` : ''}
-                <a href="dashboard.html" class="btn btn-outline" title="Dashboard" data-i18n="dashboard"><i class="fas fa-user-circle"></i> <span>${translations[currentLang].dashboard || 'Dashboard'}</span></a>
-                <button class="btn btn-primary" onclick="handleLogout()" title="Logout" data-i18n="logout"><i class="fas fa-sign-out-alt"></i> <span>${currentLang === 'en' ? 'Logout' : 'خروج'}</span></button>
+                ${currentUser && currentUser.role === 'admin' ? `<a href="admin.html" class="btn btn-outline" title="${translations[currentLang].admin_title}"><i class="fas fa-shield-halved"></i> <span>${currentLang === 'en' ? 'Admin' : 'الإدارة'}</span></a>` : ''}
+                <a href="dashboard.html" class="btn btn-outline" title="${translations[currentLang].dashboard_title}" data-i18n="dashboard"><i class="fas fa-user-circle"></i> <span>${translations[currentLang].dashboard || 'Dashboard'}</span></a>
+                <button class="btn btn-primary" onclick="handleLogout()" title="${translations[currentLang].logout_title}" data-i18n="logout"><i class="fas fa-sign-out-alt"></i> <span>${currentLang === 'en' ? 'Logout' : 'خروج'}</span></button>
             `;
         });
 
@@ -1712,6 +1792,15 @@ function updateLanguage() {
         const key = element.getAttribute('data-i18n-placeholder');
         if (translations[currentLang][key]) element.placeholder = translations[currentLang][key];
     });
+
+    document.querySelectorAll('[data-i18n-title]').forEach(element => {
+        const key = element.getAttribute('data-i18n-title');
+        if (translations[currentLang][key]) element.title = translations[currentLang][key];
+    });
+
+    // Role notes are written in the current language, so redraw them too
+    if (typeof applyRoleUi === 'function') applyRoleUi();
+    if (typeof updateLimitUI === 'function' && currentUser) updateLimitUI();
 
     localStorage.setItem('lang', currentLang);
     renderProducts();
@@ -2864,6 +2953,12 @@ function setupEventListeners() {
                 if (!currentUser) {
                     showToast(translations[currentLang].please_login_upload, 'info');
                     setTimeout(() => window.location.href = 'login.html', 1500);
+                    return;
+                }
+
+                // Listings belong to shops. An individual browses only.
+                if (currentUser.account_type !== 'shop') {
+                    showToast(translations[currentLang].shop_only_listings, 'info');
                     return;
                 }
 

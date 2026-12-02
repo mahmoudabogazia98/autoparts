@@ -36,10 +36,10 @@
                     <a href="requests.html" class="btn-icon" title="Requests" data-i18n-title="requests_title">
                         <i class="fas fa-clipboard-list"></i>
                     </a>
-                    <button id="themeToggle" class="btn-icon" title="Toggle Theme">
+                    <button id="themeToggle" class="btn-icon" title="Toggle theme" data-i18n-title="theme_title">
                         <i class="fas fa-moon" id="themeIcon"></i>
                     </button>
-                    <button id="langToggle" class="btn-text" title="Toggle Language">
+                    <button id="langToggle" class="btn-text" title="Toggle language" data-i18n-title="lang_title">
                         <span id="langText">AR</span>
                     </button>
                     <button class="badge-container btn-icon" id="openFavoritesModal" title="Favorites" data-i18n-title="favorites_title">
@@ -83,14 +83,14 @@
                     <img id="detailImg" src="" alt="Product">
                 </div>
                 <div class="detail-info-box">
-                    <h2 id="detailName" class="detail-name">Product Name</h2>
+                    <h2 id="detailName" class="detail-name" data-i18n="part_name">Product Name</h2>
                     <p id="detailPrice" class="detail-price">0.00 ج.م</p>
                     <ul class="detail-meta-list">
                         <li><i class="fas fa-tag"></i> <span id="detailCategory">Category</span></li>
                         <li><i class="fas fa-info-circle"></i> <span id="detailCondition">Condition</span></li>
                         <li><i class="fas fa-map-marker-alt"></i> <span id="detailLocation">Location</span></li>
-                        <li><i class="fas fa-user"></i> <span id="detailSeller">Seller Name</span></li>
-                        <li><i class="fas fa-calendar-alt"></i> <span id="detailDate">Date</span></li>
+                        <li><i class="fas fa-user"></i> <span id="detailSeller" data-i18n="seller_label">Seller</span></li>
+                        <li><i class="fas fa-calendar-alt"></i> <span id="detailDate" data-i18n="date_label">Date</span></li>
                     </ul>
                     <div id="detailActions" class="detail-actions">
                         <!-- Action buttons injected via JS -->
@@ -108,10 +108,10 @@
                 <h3 class="footer-logo">AutoParts<span>Hub</span></h3>
                 <p data-i18n="footer_about_text">The most reliable car parts marketplace with instant updates and smart search.</p>
                 <div class="social-links">
-                    <a href="#" title="Facebook"><i class="fab fa-facebook-f"></i></a>
-                    <a href="#" title="Twitter"><i class="fab fa-twitter"></i></a>
-                    <a href="#" title="Instagram"><i class="fab fa-instagram"></i></a>
-                    <a href="#" title="LinkedIn"><i class="fab fa-linkedin-in"></i></a>
+                    <a href="#" title="Facebook" data-i18n-title="social_facebook"><i class="fab fa-facebook-f"></i></a>
+                    <a href="#" title="Twitter" data-i18n-title="social_twitter"><i class="fab fa-twitter"></i></a>
+                    <a href="#" title="Instagram" data-i18n-title="social_instagram"><i class="fab fa-instagram"></i></a>
+                    <a href="#" title="LinkedIn" data-i18n-title="social_linkedin"><i class="fab fa-linkedin-in"></i></a>
                 </div>
             </div>
 
@@ -139,7 +139,7 @@
         
         <div class="footer-bottom">
             <div class="container flex-between">
-                <p>&copy; 2026 AutoParts Hub. <span data-i18n="rights_reserved">All Rights Reserved.</span></p>
+                <p data-i18n="copyright_line">&copy; 2026 AutoParts Hub. All rights reserved.</p>
                 <div class="footer-terms">
                     <a href="#" data-i18n="footer_terms_title">Terms</a> | 
                     <a href="#" data-i18n="privacy_policy">Privacy Policy</a>
