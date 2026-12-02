@@ -59,6 +59,7 @@
                     <div class="thread-header-info">
                         <a id="threadProfileLink" href="#"><strong id="threadName"></strong></a>
                         <span id="threadVerified" class="verified-badge" style="display:none;"><i class="fas fa-circle-check"></i></span>
+                        <span id="threadType" class="account-type-chip" style="display:none;"></span>
                     </div>
                 </div>
 
@@ -129,6 +130,11 @@
             </div>
         </div>
     </footer>
+    <style>
+        .account-type-chip { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-inline-start: 6px; vertical-align: middle; }
+        .account-type-chip.shop { background: #e0f2fe; color: #075985; }
+        .account-type-chip.individual { background: #f1f5f9; color: #475569; }
+    </style>
     <script src="script.js"></script>
     <script>
         // --- Messages: conversation list on one side, the thread on the other ---
@@ -158,7 +164,7 @@
                         <img src="${c.user.profile_image || 'https://via.placeholder.com/44'}" alt="">
                         <div class="conversation-info">
                             <div class="conversation-top">
-                                <strong>${c.user.full_name || ''}</strong>
+                                <strong>${c.user.full_name || ''}</strong><span class="account-type-chip ${c.user.account_type === 'shop' ? 'shop' : 'individual'}">${c.user.account_type === 'shop' ? t('Shop', 'محل') : t('Individual', 'فرد')}</span>
                                 <span class="conversation-time">${timeText(c.last_message.created_at)}</span>
                             </div>
                             <div class="conversation-bottom">
@@ -187,6 +193,10 @@
                 el('threadAvatar').src = data.user.profile_image || 'https://via.placeholder.com/44';
                 el('threadName').textContent = data.user.full_name || '';
                 el('threadVerified').style.display = Number(data.user.verified) === 1 ? 'inline-flex' : 'none';
+                const otherIsShop = data.user.account_type === 'shop';
+                el('threadType').style.display = 'inline-block';
+                el('threadType').className = 'account-type-chip ' + (otherIsShop ? 'shop' : 'individual');
+                el('threadType').textContent = otherIsShop ? t('Shop', 'محل') : t('Individual', 'فرد');
                 el('threadProfileLink').href = 'profile.html?user=' + data.user.id;
 
                 el('threadMessages').innerHTML = messages.length

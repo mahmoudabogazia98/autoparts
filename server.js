@@ -344,7 +344,8 @@ const initializeDB = async () => {
             ["ALTER TABLE users ADD COLUMN last_seen_at DATETIME DEFAULT NULL", 'users.last_seen_at'],
             ["ALTER TABLE users ADD COLUMN verified TINYINT(1) DEFAULT 0", 'users.verified'],
             ["ALTER TABLE users ADD COLUMN is_suspended TINYINT(1) DEFAULT 0", 'users.is_suspended'],
-            ["ALTER TABLE users ADD COLUMN shop_name VARCHAR(255) DEFAULT NULL", 'users.shop_name']
+            ["ALTER TABLE users ADD COLUMN shop_name VARCHAR(255) DEFAULT NULL", 'users.shop_name'],
+            ["ALTER TABLE users ADD COLUMN account_type VARCHAR(20) DEFAULT 'individual'", 'users.account_type']
         ];
         for (const [sql, label] of columnMigrations) {
             try {
@@ -738,12 +739,21 @@ app.get('/api/users/me/:id', async (req, res) => {
 app.post('/api/register', registerRateLimiter, async (req, res) => {
     try {
         const { full_name, email, password, phone, address } = req.body;
+        const accountType = req.body.account_type === 'shop' ? 'shop' : 'individual';
+        const shopName = String(req.body.shop_name || '').trim();
         
         console.log(`[REGISTER] Request body:`, { full_name, email, phone, address });
 
         if (!full_name || !email || !password || !phone) {
             console.log('[REGISTER] Missing fields');
             return res.status(400).json({ error: 'Missing required fields' });
+        }
+        if (accountType === 'shop' && !shopName) {
+            return res.status(400).json({
+                error: 'A shop needs a shop name',
+                message_ar: 'اكتب اسم المحل أو الورشة.',
+                message_en: 'Please write the shop or workshop name.'
+            });
         }
 
         // 1. Check if email exists
@@ -772,8 +782,8 @@ app.post('/api/register', registerRateLimiter, async (req, res) => {
         const hashedPassword = await bcrypt.hash(password, 10);
         
         console.log('[REGISTER] Inserting user into DB...');
-        const query = 'INSERT INTO users (full_name, email, password, phone, address) VALUES (?, ?, ?, ?, ?)';
-        const [result] = await db.promise().query(query, [full_name, email, hashedPassword, phone, address || 'Cairo']);
+        const query = 'INSERT INTO users (full_name, email, password, phone, address, account_type, shop_name) VALUES (?, ?, ?, ?, ?, ?, ?)';
+        const [result] = await db.promise().query(query, [full_name, email, hashedPassword, phone, address || 'Cairo', accountType, accountType === 'shop' ? shopName : null]);
         
         console.log(`[REGISTER SUCCESS] User ID: ${result.insertId}`);
         res.status(201).json({ message: 'User registered successfully', userId: result.insertId });
@@ -932,6 +942,7 @@ app.get('/api/products', (req, res) => {
     const query = `
         SELECT p.*,
                COALESCE(u.verified, 0) AS seller_verified,
+               COALESCE(u.account_type, 'individual') AS seller_account_type,
                sr.avg_stars AS seller_rating_avg,
                COALESCE(sr.rating_count, 0) AS seller_rating_count
         FROM products p
@@ -1305,7 +1316,7 @@ app.get('/api/messages/conversations', requireAuth, async (req, res) => {
 
         const otherIds = latest.map(row => row.other_id);
         const [people] = await db.promise().query(
-            'SELECT id, full_name, profile_image, verified FROM users WHERE id IN (?)',
+            "SELECT id, full_name, profile_image, verified, COALESCE(account_type, 'individual') AS account_type FROM users WHERE id IN (?)",
             [otherIds]
         );
 
@@ -1366,7 +1377,7 @@ app.get('/api/messages/:userId', requireAuth, (req, res) => {
     db.query(query, [userId, otherId, otherId, userId], (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
         db.query('UPDATE messages SET read_at = NOW() WHERE recipient_id = ? AND sender_id = ? AND read_at IS NULL', [userId, otherId], () => {});
-        db.query('SELECT id, full_name, profile_image, verified FROM users WHERE id = ?', [otherId], (userErr, people) => {
+        db.query("SELECT id, full_name, profile_image, verified, COALESCE(account_type, 'individual') AS account_type FROM users WHERE id = ?", [otherId], (userErr, people) => {
             if (userErr) return res.status(500).json({ error: userErr.message });
             if (people.length === 0) return res.status(404).json({ error: 'User not found' });
             res.json({
@@ -1374,7 +1385,8 @@ app.get('/api/messages/:userId', requireAuth, (req, res) => {
                     id: people[0].id,
                     full_name: people[0].full_name,
                     profile_image: people[0].profile_image,
-                    verified: people[0].verified ? 1 : 0
+                    verified: people[0].verified ? 1 : 0,
+                    account_type: people[0].account_type || 'individual'
                 },
                 messages: rows.map(m => ({
                     id: m.id,
@@ -1502,7 +1514,7 @@ app.get('/api/admin/users', (req, res) => {
     const search = String(req.query.search || '').trim();
     const like = '%' + search + '%';
     const query = `
-        SELECT u.id, u.full_name, u.email, u.phone, u.address, u.role, u.verified, u.is_suspended, u.total_sold,
+        SELECT u.id, u.full_name, u.email, u.phone, u.address, u.role, u.verified, u.is_suspended, u.account_type, u.shop_name, u.total_sold,
                u.created_at, u.last_seen_at,
                (SELECT COUNT(*) FROM products p WHERE p.user_id = u.id AND p.status = 'available') AS listings_count,
                (SELECT COALESCE(AVG(stars), 0) FROM user_ratings r WHERE r.ratee_id = u.id AND r.ratee_role = 'seller') AS seller_rating,
@@ -1628,7 +1640,7 @@ app.put('/api/admin/verifications/:id', (req, res) => {
                     res.json({ message: status === 'approved' ? 'Seller verified' : 'Request rejected', status: status });
                 });
                 if (decision === 'approve') {
-                    db.query('UPDATE users SET verified = 1, shop_name = COALESCE(?, shop_name) WHERE id = ?', [request.shop_name || null, request.user_id], (badgeErr) => {
+                    db.query("UPDATE users SET verified = 1, account_type = 'shop', shop_name = COALESCE(?, shop_name) WHERE id = ?", [request.shop_name || null, request.user_id], (badgeErr) => {
                         if (badgeErr) return res.status(500).json({ error: badgeErr.message });
                         finish();
                     });
@@ -1677,7 +1689,7 @@ app.get('/api/admin/users/:id/detail', async (req, res) => {
     try {
         const dbp = db.promise();
         const [users] = await dbp.query(
-            `SELECT id, full_name, shop_name, email, phone, address, bio, profile_image, role, verified, is_suspended,
+            `SELECT id, full_name, shop_name, account_type, email, phone, address, bio, profile_image, role, verified, is_suspended,
                     total_sold, created_at, last_seen_at
              FROM users WHERE id = ?`, [userId]);
         if (users.length === 0) return res.status(404).json({ error: 'User not found' });
@@ -1712,6 +1724,27 @@ app.get('/api/admin/users/:id/detail', async (req, res) => {
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
+});
+
+// A shop can only become an individual again with the owner's approval.
+// The other direction is the verification flow, so it is not available here.
+app.put('/api/admin/users/:id/account-type', (req, res) => {
+    const targetId = Number(req.params.id);
+    const accountType = req.body.account_type === 'individual' ? 'individual' : null;
+    if (!targetId || !accountType) return res.status(400).json({ error: 'Invalid account type' });
+    db.query('SELECT id, full_name, account_type FROM users WHERE id = ?', [targetId], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
+        if (rows[0].account_type !== 'shop') {
+            return res.status(409).json({ error: 'This account is already an individual' });
+        }
+        db.query("UPDATE users SET account_type = 'individual', shop_name = NULL, verified = 0 WHERE id = ?", [targetId], (updateErr) => {
+            if (updateErr) return res.status(500).json({ error: updateErr.message });
+            auditLog(req, 'user.account_type.individual', 'user', targetId, rows[0].full_name, () => {
+                res.json({ message: 'Account is now an individual', account_type: 'individual' });
+            });
+        });
+    });
 });
 
 // Suspend (reversible) or reinstate an account: a suspended user cannot log in or use the site
@@ -1921,7 +1954,7 @@ app.get('/api/profile/:id', async (req, res) => {
     if (!userId) return res.status(400).json({ error: 'Invalid user id' });
     try {
         const [users] = await db.promise().query(
-            'SELECT id, full_name, shop_name, bio, address, profile_image, total_sold, verified, created_at FROM users WHERE id = ?',
+            'SELECT id, full_name, shop_name, account_type, bio, address, profile_image, total_sold, verified, created_at FROM users WHERE id = ?',
             [userId]
         );
         if (users.length === 0) return res.status(404).json({ error: 'User not found' });

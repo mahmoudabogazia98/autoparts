@@ -1602,9 +1602,13 @@ function renderProducts(filterQuery = '', category = 'all') {
             ? `<span class="seller-rating"><i class="fas fa-star"></i> ${sellerRatingAvg.toFixed(1)} <span class="rating-count">(${sellerRatingCount})</span></span>`
             : '';
         const sellerName = sanitizeHTML(p.seller_name) || 'Guest';
+        const accountType = p.seller_account_type === 'shop' ? 'shop' : 'individual';
+        const accountTypeMark = `<span class="account-type-chip ${accountType}">${accountType === 'shop'
+            ? (currentLang === 'en' ? 'Shop' : 'محل')
+            : (currentLang === 'en' ? 'Individual' : 'فرد')}</span>`;
         const sellerMarkup = p.user_id
-            ? `<a class="seller-info" href="profile.html?user=${p.user_id}"><i class="fas fa-user"></i> ${sellerName}</a>`
-            : `<span class="seller-info"><i class="fas fa-user"></i> ${sellerName}</span>`;
+            ? `<a class="seller-info" href="profile.html?user=${p.user_id}"><i class="fas fa-user"></i> ${sellerName}</a>${accountTypeMark}`
+            : `<span class="seller-info"><i class="fas fa-user"></i> ${sellerName}</span>${accountTypeMark}`;
 
         card.innerHTML = `
             <div class="product-image-container" onclick="openProductDetail(${p.id})">
@@ -2773,6 +2777,16 @@ function setupEventListeners() {
         });
     }
 
+    const accountTypeSelect = document.getElementById('regAccountType');
+    if (accountTypeSelect) {
+        const shopGroup = document.getElementById('regShopNameGroup');
+        const syncShopField = () => {
+            if (shopGroup) shopGroup.style.display = accountTypeSelect.value === 'shop' ? 'block' : 'none';
+        };
+        accountTypeSelect.addEventListener('change', syncShopField);
+        syncShopField();
+    }
+
     if (registerForm) {
         console.log('[Auth] Register form found and listener attached.');
         registerForm.addEventListener('submit', async (e) => {
@@ -2789,6 +2803,15 @@ function setupEventListeners() {
             const phone = phoneInput ? phoneInput.value.trim() : "";
             const password = passwordInput ? passwordInput.value : "";
             const confirm = confirmInput ? confirmInput.value : "";
+            const typeSelect = document.getElementById('regAccountType');
+            const shopNameInput = document.getElementById('regShopName');
+            const account_type = typeSelect ? typeSelect.value : 'individual';
+            const shop_name = shopNameInput ? shopNameInput.value.trim() : "";
+
+            if (account_type === 'shop' && !shop_name) {
+                showToast(currentLang === 'ar' ? 'اكتب اسم المحل أو الورشة.' : 'Please write the shop name.', 'error');
+                return;
+            }
 
             console.log(`[Auth] Register attempt: Name="${full_name}", Email="${email}", Phone="${phone}"`);
 
@@ -2804,7 +2827,7 @@ function setupEventListeners() {
 
             try {
                 showLoading();
-                const payload = { full_name, email, phone, password };
+                const payload = { full_name, email, phone, password, account_type, shop_name };
                 console.log('[Auth] Sending registration payload:', payload);
                 
                 const response = await fetch(`${API_URL}/register`, {

@@ -58,6 +58,7 @@
                         <h1 class="profile-name">
                             <span id="pubProfileName"></span>
                             <span id="pubProfileShop" class="profile-shop-name" style="display:none;"></span>
+                            <span id="pubProfileType" class="account-type-chip" style="display:none;"></span>
                             <span id="pubProfileVerified" class="verified-badge" style="display:none;"><i class="fas fa-circle-check"></i> <span id="pubProfileVerifiedText"></span></span>
                         </h1>
                         <p class="profile-bio" id="pubProfileBio"></p>
@@ -178,6 +179,9 @@
     <script src="script.js"></script>
     <style>
         .profile-shop-name { font-size: 0.85rem; font-weight: 600; color: #0f766e; margin-inline-start: 6px; }
+        .account-type-chip { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-inline-start: 6px; vertical-align: middle; }
+        .account-type-chip.shop { background: #e0f2fe; color: #075985; }
+        .account-type-chip.individual { background: #f1f5f9; color: #475569; }
     </style>
     <script>
         // Report a person from their profile
@@ -215,6 +219,12 @@
                 const u = profileData.user;
 
                 el('pubProfileName').textContent = u.full_name || t('User', 'مستخدم');
+                const isShop = u.account_type === 'shop';
+                el('pubProfileType').style.display = 'inline-block';
+                el('pubProfileType').className = 'account-type-chip ' + (isShop ? 'shop' : 'individual');
+                el('pubProfileType').textContent = isShop
+                    ? (currentLang === 'en' ? 'Shop' : 'محل / ورشة')
+                    : (currentLang === 'en' ? 'Individual' : 'فرد');
                 const shopName = u.shop_name ? String(u.shop_name).trim() : '';
                 el('pubProfileShop').style.display = (Number(u.verified) === 1 && shopName) ? 'inline' : 'none';
                 el('pubProfileShop').textContent = shopName ? '(' + shopName + ')' : '';
