@@ -792,30 +792,27 @@ function roleNoteFor(kind) {
         : '\u062d\u0633\u0627\u0628\u0643 \u0645\u0633\u062c\u0644 \u0643\u0645\u062d\u0644\u060c \u0641\u0646\u0634\u0631 \u0627\u0644\u0637\u0644\u0628\u0627\u062a \u0645\u062a\u0627\u062d \u0644\u062d\u0633\u0627\u0628\u0627\u062a \u0627\u0644\u0623\u0641\u0631\u0627\u062f \u0628\u0633. \u0646\u0632\u0644 \u0645\u0646\u062a\u062c\u0627\u062a\u0643 \u0648\u0627\u0633\u062a\u0642\u0628\u0644 \u0637\u0644\u0628\u0627\u062a \u0627\u0644\u0639\u0645\u0644\u0627\u0621.';
 }
 
+function roleNoteAnchor(kind) {
+    if (kind === 'individual_no_listings_home') return document.getElementById('openUploadBtnHome');
+    if (kind === 'individual_no_listings') return document.getElementById('openUploadBtn');
+    return document.getElementById('openRequestModal');
+}
+
 function applyRoleUi() {
+    const path = window.location.pathname;
+    const file = path.substring(path.lastIndexOf('/') + 1) || 'index.html';
     const signedIn = !!(currentUser && currentUser.id);
     const isShop = !!(currentUser && currentUser.account_type === 'shop');
-    const path = window.location.pathname;
 
-    // Guests keep the normal buttons: the rule is about account type, not about being signed out
-    if (!signedIn) {
-        ['openUploadBtnHome', 'openUploadBtn', 'openRequestModal'].forEach((id) => {
-            const el = document.getElementById(id);
-            if (el) el.style.display = '';
-        });
-        ['individual_no_listings_home', 'individual_no_listings', 'shop_no_requests'].forEach((kind) => {
-            const n = document.getElementById('roleNote-' + kind);
-            if (n) n.remove();
-        });
-        return;
-    }
+    // Every note belongs to exactly one page, so clear them all first. This is what
+    // keeps a note from ever landing in another page's markup.
+    ['individual_no_listings_home', 'individual_no_listings', 'shop_no_requests'].forEach((kind) => {
+        const old = document.getElementById('roleNote-' + kind);
+        if (old) old.remove();
+    });
 
-    const dropNote = (kind) => {
-        const n = document.getElementById('roleNote-' + kind);
-        if (n) n.remove();
-    };
-    const placeNote = (anchor, kind) => {
-        dropNote(kind);
+    const placeNote = (kind) => {
+        const anchor = roleNoteAnchor(kind);
         if (!anchor || !anchor.parentNode) return;
         const note = document.createElement('div');
         note.id = 'roleNote-' + kind;
@@ -826,37 +823,35 @@ function applyRoleUi() {
         anchor.parentNode.insertBefore(note, anchor.nextSibling);
     };
 
-    // Home page upload button belongs to shops only
-    const homeBtn = document.getElementById('openUploadBtnHome');
-    const homeBadge = document.getElementById('homeUploadLimit');
-    if (homeBtn) {
-        homeBtn.style.display = isShop ? '' : 'none';
-        if (homeBadge && !isShop) homeBadge.style.display = 'none';
-        if (isShop) dropNote('individual_no_listings_home');
-        else placeNote(homeBtn, 'individual_no_listings_home');
-    }
+    const setVisible = (id, visible) => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = visible ? '' : 'none';
+    };
 
-    // Dashboard upload entry belongs to shops only
-    if (path.includes('dashboard.html')) {
-        const uploadBtn = document.getElementById('openUploadBtn');
-        const limitBadge = document.getElementById('dashboardUploadLimit');
-        if (uploadBtn) {
-            uploadBtn.style.display = isShop ? '' : 'none';
-            if (limitBadge && !isShop) limitBadge.style.display = 'none';
-            if (isShop) dropNote('individual_no_listings');
-            else placeNote(uploadBtn, 'individual_no_listings');
+    // Home page: listings are for shops. An individual gets the mirror note, a shop sees nothing.
+    if (file === 'index.html') {
+        setVisible('openUploadBtnHome', !signedIn || isShop);
+        if (signedIn && !isShop) {
+            setVisible('homeUploadLimit', false);
+            placeNote('individual_no_listings_home');
         }
     }
 
-    // Posting a request belongs to individuals only
-    if (path.includes('requests.html')) {
-        const postBtn = document.getElementById('openRequestModal');
-        const reqLimit = document.getElementById('requestLimitBox');
-        if (postBtn) {
-            postBtn.style.display = isShop ? 'none' : '';
-            if (reqLimit && isShop) reqLimit.style.display = 'none';
-            if (isShop) placeNote(postBtn, 'shop_no_requests');
-            else dropNote('shop_no_requests');
+    // Dashboard: the sidebar upload entry follows the same rule.
+    if (file === 'dashboard.html') {
+        setVisible('openUploadBtn', !signedIn || isShop);
+        if (signedIn && !isShop) {
+            setVisible('dashboardUploadLimit', false);
+            placeNote('individual_no_listings');
+        }
+    }
+
+    // Requests page: posting is for individuals. A shop gets the mirror note, an individual sees nothing.
+    if (file === 'requests.html') {
+        setVisible('openRequestModal', !signedIn || !isShop);
+        if (signedIn && isShop) {
+            setVisible('requestLimitBox', false);
+            placeNote('shop_no_requests');
         }
     }
 }
