@@ -337,9 +337,9 @@
                     const label = AUDIT_LABELS[a.action] || [a.action, a.action];
                     return `<tr>
                         <td>${fmtDateTime(a.created_at)}</td>
-                        <td>${a.admin_name || ('#' + a.admin_id)}</td>
+                        <td>${a.admin_name || ('<bdi>#' + a.admin_id + '</bdi>')}</td>
                         <td>${t(label[0], label[1])}</td>
-                        <td>${a.target_type ? a.target_type + ' #' + (a.target_id || '') : '-'}</td>
+                        <td>${a.target_type ? a.target_type + ' <bdi>#' + (a.target_id || '') + '</bdi>' : '-'}</td>
                         <td>${a.details || '-'}</td>
                     </tr>`;
                 }).join('');
@@ -356,7 +356,7 @@
                     const pending = v.status === 'pending';
                     return `<tr>
                         <td><bdi>${v.id}</bdi></td>
-                        <td>${v.user_name || ('#' + v.user_id)}<br><span class="muted">${v.user_email || ''}</span></td>
+                        <td>${v.user_name || ('<bdi>#' + v.user_id + '</bdi>')}<br><span class="muted">${v.user_email || ''}</span></td>
                         <td>${v.shop_name || '-'}<br><span class="muted">${v.location || ''}</span>${v.id_number ? '<br><span class="muted">' + t('ID no.', 'رقم البطاقة') + ': ' + num(v.id_number) + '</span>' : ''}${v.id_name ? '<br><span class="muted">' + t('Name on card', 'الاسم في البطاقة') + ': ' + v.id_name + '</span>' : ''}</td>
                         <td>${v.shop_phone || '-'}</td>
                         <td>
@@ -385,8 +385,8 @@
             function renderReports(rows) {
                 const body = rows.map(r => `<tr>
                     <td>${r.id}</td>
-                    <td>${r.reporter_name || ('#' + r.reporter_id)}</td>
-                    <td>${r.target_type} #${r.target_id}<br><span class="muted">${r.target_label || ''}</span></td>
+                    <td>${r.reporter_name || ('<bdi>#' + r.reporter_id + '</bdi>')}</td>
+                    <td>${r.target_type} <bdi>#${r.target_id}</bdi><br><span class="muted">${r.target_label || ''}</span></td>
                     <td>${r.reason || '-'}</td>
                     <td><span class="admin-status ${r.status}">${r.status}</span></td>
                     <td>${fmtDateTime(r.created_at)}</td>
@@ -455,7 +455,7 @@
                     `<li>${'★'.repeat(Number(r.stars) || 0)} ${r.comment || ''} <span class="muted">(${r.ratee_role} to ${r.to_name || '-'})</span></li>`).join('');
                 el('userDetailBody').innerHTML = `
                     <h2 style="margin-bottom:6px;">${u.full_name || '-'} ${Number(u.verified) === 1 ? '<span class="verified-badge"><i class="fas fa-circle-check"></i></span>' : ''}</h2>
-                    <p class="muted" style="margin-bottom:16px;">#${u.id} | ${u.account_type === 'shop' ? t('Shop', 'محل') : t('Individual', 'فرد')} | ${u.role === 'admin' ? t('Admin', 'أدمن') : t('User', 'مستخدم')}
+                    <p class="muted" style="margin-bottom:16px;"><bdi>#${u.id}</bdi> | ${u.account_type === 'shop' ? t('Shop', 'محل') : t('Individual', 'فرد')} | ${u.role === 'admin' ? t('Admin', 'أدمن') : t('User', 'مستخدم')}
                         ${Number(u.is_suspended) === 1 ? '| ' + t('Suspended', 'موقوف') : ''}
                         ${Number(u.verified) === 1 ? '| ' + t('Verified', 'موثّق') : '| ' + t('Not verified', 'غير موثّق')}</p>
                     <div class="admin-user-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:18px;">
