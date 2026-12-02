@@ -383,6 +383,28 @@ const API_URL = (window.location.hostname === 'localhost' || window.location.hos
 
 console.log(`[System] API base set to: ${API_URL} (Origin: ${window.location.origin})`);
 
+// --- Session guard ---
+// The server decides who is logged in (signed cookie). If it answers that we are not
+// logged in, drop the local copy and send the visitor to the login page.
+(function () {
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async function (...args) {
+        const response = await originalFetch(...args);
+        if (response.status === 401) {
+            try {
+                const body = await response.clone().json();
+                if (body && body.code === 'AUTH_REQUIRED') {
+                    localStorage.removeItem('currentUser');
+                    if (!/login\.html|register\.html/.test(window.location.pathname)) {
+                        window.location.replace('login.html');
+                    }
+                }
+            } catch (err) { /* response was not JSON, leave it alone */ }
+        }
+        return response;
+    };
+})();
+
 // --- State ---
 let currentLang = localStorage.getItem('lang') || 'ar'; // Default to Arabic for Egyptian users
 
@@ -690,6 +712,34 @@ async function init() {
             ride: 'carousel',
             pause: 'hover'
         });
+    }
+
+    // A saved user in this browser is not a login: ask the server whether the session is real
+    if (currentUser && currentUser.id) {
+        try {
+            const sessionRes = await fetch(`${API_URL}/session`);
+            const sessionData = await sessionRes.json();
+            if (!sessionData || !sessionData.user) {
+                console.log('[Session] No valid session on the server, clearing local user');
+                localStorage.removeItem('currentUser');
+                currentUser = null;
+                updateAuthUI();
+            }
+        } catch (err) {
+            console.warn('[Session] Could not verify session:', err);
+        }
+    }
+
+    // Keep "last seen" fresh while the page is open, so the site can show who is online
+    if (currentUser && currentUser.id) {
+        fetch(`${API_URL}/presence`, { method: 'POST' }).catch(() => {});
+        if (!window.__presenceTimer) {
+            window.__presenceTimer = setInterval(() => {
+                if (currentUser && currentUser.id) {
+                    fetch(`${API_URL}/presence`, { method: 'POST' }).catch(() => {});
+                }
+            }, 120000);
+        }
     }
 
     // Check if we need to sync user data from server (to fix missing fields like address)
@@ -1279,6 +1329,8 @@ function hideLoading() {
 }
 
 function handleLogout() {
+    // End the server session as well, so the cookie cannot be reused
+    fetch(`${API_URL}/logout`, { method: 'POST' }).catch(() => {});
     localStorage.removeItem('currentUser');
     window.location.href = 'index.html';
 }

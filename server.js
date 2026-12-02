@@ -7,6 +7,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
 require('dotenv').config(); // Load environment variables
+const crypto = require('crypto');
 
 const app = express();
 const port = process.env.PORT || 5003;
@@ -143,6 +144,8 @@ const initializeDB = async () => {
                 upload_count_today INT DEFAULT 0,
                 total_sold INT DEFAULT 0,
                 last_upload_date DATE,
+                role VARCHAR(20) DEFAULT 'user',
+                last_seen_at DATETIME DEFAULT NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 INDEX idx_email (email),
                 INDEX idx_phone (phone)
@@ -241,6 +244,22 @@ const initializeDB = async () => {
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             )
         `);
+
+        // Migrations for existing databases (skipped when the column is already there)
+        const columnMigrations = [
+            ["ALTER TABLE users ADD COLUMN role VARCHAR(20) DEFAULT 'user'", 'users.role'],
+            ["ALTER TABLE users ADD COLUMN last_seen_at DATETIME DEFAULT NULL", 'users.last_seen_at']
+        ];
+        for (const [sql, label] of columnMigrations) {
+            try {
+                await connection.query(sql);
+                console.log('[Migration] Added ' + label);
+            } catch (e) {
+                if (e.code !== 'ER_DUP_FIELDNAME' && e.code !== 'ER_DUP_COLUMN_NAME') {
+                    console.log('[Migration] ' + label + ':', e.message);
+                }
+            }
+        }
 
         // Migration: soft-hide flag for requests (lets us hide a row without deleting it)
         try {
@@ -344,6 +363,92 @@ const authRateLimiter = (req, res, next) => {
 
     next();
 };
+
+// --- Session handling (signed cookie, no extra dependencies) ---
+const SESSION_COOKIE = 'aph_session';
+const SESSION_SECRET = process.env.SESSION_SECRET || 'autoparts-hub-dev-session-secret';
+const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+
+function base64url(input) {
+    return Buffer.from(input).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64url(input) {
+    return Buffer.from(String(input).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString();
+}
+
+function signValue(value) {
+    return base64url(crypto.createHmac('sha256', SESSION_SECRET).update(value).digest());
+}
+
+function createSessionToken(userId) {
+    const payload = base64url(JSON.stringify({ uid: Number(userId), exp: Date.now() + SESSION_MAX_AGE_SECONDS * 1000 }));
+    return `${payload}.${signValue(payload)}`;
+}
+
+function readSessionToken(token) {
+    if (!token || typeof token !== 'string') return null;
+    const parts = token.split('.');
+    if (parts.length !== 2) return null;
+    const payload = parts[0];
+    const signature = parts[1];
+    const expected = signValue(payload);
+    if (signature.length !== expected.length) return null;
+    if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
+    try {
+        const data = JSON.parse(fromBase64url(payload));
+        if (!data || !data.uid || !data.exp || data.exp < Date.now()) return null;
+        return data;
+    } catch (e) {
+        return null;
+    }
+}
+
+function parseCookies(req) {
+    const header = req.headers.cookie || '';
+    const out = {};
+    header.split(';').forEach(part => {
+        const idx = part.indexOf('=');
+        if (idx < 0) return;
+        const key = part.slice(0, idx).trim();
+        if (key) out[key] = decodeURIComponent(part.slice(idx + 1).trim());
+    });
+    return out;
+}
+
+function isSecureRequest(req) {
+    return req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+}
+
+function setSessionCookie(req, res, userId) {
+    const attrs = [`${SESSION_COOKIE}=${createSessionToken(userId)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${SESSION_MAX_AGE_SECONDS}`];
+    if (isSecureRequest(req)) attrs.push('Secure');
+    res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function clearSessionCookie(req, res) {
+    const attrs = [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
+    if (isSecureRequest(req)) attrs.push('Secure');
+    res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function sessionUserId(req) {
+    const data = readSessionToken(parseCookies(req)[SESSION_COOKIE]);
+    return data ? data.uid : null;
+}
+
+function requireAuth(req, res, next) {
+    const uid = sessionUserId(req);
+    if (!uid) return res.status(401).json({ error: 'Please log in', code: 'AUTH_REQUIRED' });
+    req.userId = uid;
+    next();
+}
+
+// Any write under these paths needs a valid session, and the user id always comes from the session.
+app.use(['/api/products', '/api/requests', '/api/favorites', '/api/users'], (req, res, next) => {
+    if (req.method === 'GET') return next();
+    return requireAuth(req, res, next);
+});
 
 // --- Auth Endpoints ---
 
@@ -468,6 +573,7 @@ app.post('/api/login', authRateLimiter, (req, res) => {
             }
             
             console.log(`[LOGIN SUCCESS] User: ${email}, ID: ${user.id}`);
+            setSessionCookie(req, res, user.id);
             res.json({ 
                 message: 'Login successful', 
                 user: { 
@@ -480,7 +586,8 @@ app.post('/api/login', authRateLimiter, (req, res) => {
                     profile_image: user.profile_image,
                     bio: user.bio,
                     upload_count_today: user.upload_count_today,
-                    last_upload_date: user.last_upload_date
+                    last_upload_date: user.last_upload_date,
+                    role: user.role || 'user'
                 } 
             });
         } catch (bcryptErr) {
@@ -490,8 +597,39 @@ app.post('/api/login', authRateLimiter, (req, res) => {
     });
 });
 
+app.post('/api/logout', (req, res) => {
+    clearSessionCookie(req, res);
+    res.json({ message: 'Logged out' });
+});
+
+// Presence heartbeat: the page calls this while it is open, so "online now" means
+// "active in the last few minutes" (see ONLINE_WINDOW_MINUTES).
+app.post('/api/presence', requireAuth, (req, res) => {
+    db.query('UPDATE users SET last_seen_at = NOW() WHERE id = ?', [req.userId], (err) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ ok: true });
+    });
+});
+
+// Who is logged in, according to the session cookie (not the browser's localStorage)
+app.get('/api/session', (req, res) => {
+    const uid = sessionUserId(req);
+    if (!uid) return res.json({ user: null });
+    db.query('UPDATE users SET last_seen_at = NOW() WHERE id = ?', [uid], () => {});
+    db.query(
+        'SELECT id, full_name, email, phone, address, bio, profile_image, total_sold, role FROM users WHERE id = ?',
+        [uid],
+        (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            if (!rows || rows.length === 0) return res.json({ user: null });
+            res.json({ user: rows[0] });
+        }
+    );
+});
+
 app.put('/api/users/:id', (req, res) => {
-    const { full_name, bio, phone, profile_image, userId: requesterId } = req.body;
+    const { full_name, bio, phone, profile_image } = req.body;
+    const requesterId = req.userId;
     const userId = req.params.id;
 
     console.log(`[Profile Update] Request for ID: ${userId}`);
@@ -546,7 +684,7 @@ app.get('/api/products', (req, res) => {
 
 app.post('/api/products', async (req, res) => {
     const p = req.body;
-    const userId = p.user_id;
+    const userId = req.userId;
     const today = new Date().toLocaleDateString('en-CA');
 
     // Basic Input Validation
@@ -666,7 +804,7 @@ app.get('/api/sales/total', (req, res) => {
 });
 
 app.delete('/api/products/:id', (req, res) => {
-    const { userId } = req.body;
+    const userId = req.userId;
     const productId = req.params.id;
 
     // Check products table first
@@ -699,7 +837,8 @@ app.delete('/api/products/:id', (req, res) => {
 });
 
 app.put('/api/products/:id/status', (req, res) => {
-    const { status, userId } = req.body;
+    const { status } = req.body;
+    const userId = req.userId;
     const productId = req.params.id;
 
     // First, verify ownership
@@ -732,7 +871,8 @@ app.put('/api/products/:id/status', (req, res) => {
 
 app.put('/api/products/:id', async (req, res) => {
     const productId = req.params.id;
-    const { name_en, name_ar, price, category, condition, image, userId } = req.body;
+    const { name_en, name_ar, price, category, condition, image } = req.body;
+    const userId = req.userId;
 
     if (!userId) return res.status(401).json({ error: 'User ID is required' });
 
@@ -777,8 +917,8 @@ app.get('/api/requests', (req, res) => {
 
 app.post('/api/requests', async (req, res) => {
     try {
-        const { user_id, part_name, details, category, phone, image } = req.body;
-        const userId = user_id;
+        const { part_name, details, category, phone, image } = req.body;
+        const userId = req.userId;
 
         if (!userId || !part_name || !phone || !image) {
             return res.status(400).json({ error: 'Missing required fields (Image is mandatory)' });
@@ -810,7 +950,7 @@ app.post('/api/requests', async (req, res) => {
 });
 
 app.delete('/api/requests/:id', (req, res) => {
-    const { userId } = req.body;
+    const userId = req.userId;
     const requestId = req.params.id;
     
     // Ownership check
@@ -838,7 +978,8 @@ app.get('/api/favorites/:userId', (req, res) => {
 });
 
 app.post('/api/favorites', (req, res) => {
-    const { userId, productId } = req.body;
+    const { productId } = req.body;
+    const userId = req.userId;
     const query = 'INSERT IGNORE INTO favorites (user_id, product_id) VALUES (?, ?)';
     db.query(query, [userId, productId], (err, results) => {
         if (err) return res.status(500).json({ error: err.message });
@@ -847,7 +988,8 @@ app.post('/api/favorites', (req, res) => {
 });
 
 app.delete('/api/favorites/:userId/:productId', (req, res) => {
-    const { userId, productId } = req.params;
+    const { productId } = req.params;
+    const userId = req.userId;
     const query = 'DELETE FROM favorites WHERE user_id = ? AND product_id = ?';
     db.query(query, [userId, productId], (err, results) => {
         if (err) return res.status(500).json({ error: err.message });
