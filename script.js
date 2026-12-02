@@ -1494,6 +1494,21 @@ function renderProducts(filterQuery = '', category = 'all') {
         const isSold = p.status === 'sold';
         const soldBadge = isSold ? `<div class="product-badge badge-sold">${currentLang === 'en' ? 'SOLD' : 'تم البيع'}</div>` : '';
 
+        // Seller badge + rating (comes with each product from the API)
+        const sellerVerified = Number(p.seller_verified) === 1;
+        const sellerRatingCount = Number(p.seller_rating_count) || 0;
+        const sellerRatingAvg = Number(p.seller_rating_avg) || 0;
+        const verifiedMark = sellerVerified
+            ? `<span class="verified-badge"><i class="fas fa-circle-check"></i> ${currentLang === 'en' ? 'Verified' : 'موثّق'}</span>`
+            : '';
+        const ratingMark = sellerRatingCount > 0
+            ? `<span class="seller-rating"><i class="fas fa-star"></i> ${sellerRatingAvg.toFixed(1)} <span class="rating-count">(${sellerRatingCount})</span></span>`
+            : '';
+        const sellerName = sanitizeHTML(p.seller_name) || 'Guest';
+        const sellerMarkup = p.user_id
+            ? `<a class="seller-info" href="profile.html?user=${p.user_id}"><i class="fas fa-user"></i> ${sellerName}</a>`
+            : `<span class="seller-info"><i class="fas fa-user"></i> ${sellerName}</span>`;
+
         card.innerHTML = `
             <div class="product-image-container" onclick="openProductDetail(${p.id})">
                 <div class="product-badge ${conditionClass}">${conditionText}</div>
@@ -1508,7 +1523,9 @@ function renderProducts(filterQuery = '', category = 'all') {
                 <div class="product-date-new">${productDate}</div>
                 
                 <div class="product-meta-extra">
-                    <span class="seller-info"><i class="fas fa-user"></i> ${sanitizeHTML(p.seller_name) || 'Guest'}</span>
+                    ${sellerMarkup}
+                    ${ratingMark}
+                    ${verifiedMark}
                 </div>
 
                 <div class="product-price-row">

@@ -146,6 +146,7 @@ const initializeDB = async () => {
                 last_upload_date DATE,
                 role VARCHAR(20) DEFAULT 'user',
                 last_seen_at DATETIME DEFAULT NULL,
+                verified TINYINT(1) DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 INDEX idx_email (email),
                 INDEX idx_phone (phone)
@@ -228,6 +229,38 @@ const initializeDB = async () => {
             )
         `);
 
+        // Create Shop Photos Table (a seller's shop / workshop pictures)
+        await connection.query(`
+            CREATE TABLE IF NOT EXISTS shop_photos (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                image LONGTEXT NOT NULL,
+                caption VARCHAR(255),
+                position INT DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                INDEX idx_shop_user (user_id)
+            )
+        `);
+
+        // Create User Ratings Table (one rating per person per role: as a seller or as a buyer)
+        await connection.query(`
+            CREATE TABLE IF NOT EXISTS user_ratings (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                rater_id INT NOT NULL,
+                ratee_id INT NOT NULL,
+                ratee_role VARCHAR(10) NOT NULL DEFAULT 'seller',
+                stars TINYINT NOT NULL,
+                comment TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uniq_user_rating (rater_id, ratee_id, ratee_role),
+                INDEX idx_ratee (ratee_id, ratee_role),
+                FOREIGN KEY (rater_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (ratee_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        `);
+
         // Create Requests Table
         await connection.query(`
             CREATE TABLE IF NOT EXISTS requests (
@@ -248,7 +281,8 @@ const initializeDB = async () => {
         // Migrations for existing databases (skipped when the column is already there)
         const columnMigrations = [
             ["ALTER TABLE users ADD COLUMN role VARCHAR(20) DEFAULT 'user'", 'users.role'],
-            ["ALTER TABLE users ADD COLUMN last_seen_at DATETIME DEFAULT NULL", 'users.last_seen_at']
+            ["ALTER TABLE users ADD COLUMN last_seen_at DATETIME DEFAULT NULL", 'users.last_seen_at'],
+            ["ALTER TABLE users ADD COLUMN verified TINYINT(1) DEFAULT 0", 'users.verified']
         ];
         for (const [sql, label] of columnMigrations) {
             try {
@@ -445,7 +479,7 @@ function requireAuth(req, res, next) {
 }
 
 // Any write under these paths needs a valid session, and the user id always comes from the session.
-app.use(['/api/products', '/api/requests', '/api/favorites', '/api/users'], (req, res, next) => {
+app.use(['/api/products', '/api/requests', '/api/favorites', '/api/users', '/api/ratings', '/api/shop-photos'], (req, res, next) => {
     if (req.method === 'GET') return next();
     return requireAuth(req, res, next);
 });
@@ -587,7 +621,8 @@ app.post('/api/login', authRateLimiter, (req, res) => {
                     bio: user.bio,
                     upload_count_today: user.upload_count_today,
                     last_upload_date: user.last_upload_date,
-                    role: user.role || 'user'
+                    role: user.role || 'user',
+                    verified: user.verified ? 1 : 0
                 } 
             });
         } catch (bcryptErr) {
@@ -617,7 +652,7 @@ app.get('/api/session', (req, res) => {
     if (!uid) return res.json({ user: null });
     db.query('UPDATE users SET last_seen_at = NOW() WHERE id = ?', [uid], () => {});
     db.query(
-        'SELECT id, full_name, email, phone, address, bio, profile_image, total_sold, role FROM users WHERE id = ?',
+        'SELECT id, full_name, email, phone, address, bio, profile_image, total_sold, role, verified FROM users WHERE id = ?',
         [uid],
         (err, rows) => {
             if (err) return res.status(500).json({ error: err.message });
@@ -628,7 +663,7 @@ app.get('/api/session', (req, res) => {
 });
 
 app.put('/api/users/:id', (req, res) => {
-    const { full_name, bio, phone, profile_image } = req.body;
+    const { full_name, bio, phone, profile_image, address } = req.body;
     const requesterId = req.userId;
     const userId = req.params.id;
 
@@ -639,7 +674,7 @@ app.put('/api/users/:id', (req, res) => {
     }
 
     // 1. Get current data from DB (Address is NOT updated here anymore)
-    db.query('SELECT phone FROM users WHERE id = ?', [userId], (err, results) => {
+    db.query('SELECT phone, address FROM users WHERE id = ?', [userId], (err, results) => {
         if (err) return res.status(500).json({ error: err.message });
         if (results.length === 0) return res.status(404).json({ error: 'User not found' });
 
@@ -649,9 +684,8 @@ app.put('/api/users/:id', (req, res) => {
         const isDbPhoneSet = dbUser.phone && String(dbUser.phone).trim() !== "" && String(dbUser.phone).toLowerCase() !== "null";
         const finalPhone = isDbPhoneSet ? dbUser.phone : (phone || null);
 
-        // NOTICE: Address is NOT in the UPDATE query below.
-        const query = 'UPDATE users SET full_name = ?, bio = ?, phone = ?, profile_image = ? WHERE id = ?';
-        db.query(query, [full_name, bio, finalPhone, profile_image, userId], (err, updateResult) => {
+        const query = 'UPDATE users SET full_name = ?, bio = ?, phone = ?, profile_image = ?, address = ? WHERE id = ?';
+        db.query(query, [full_name, bio, finalPhone, profile_image, address || dbUser.address || null, userId], (err, updateResult) => {
             if (err) {
                 console.error(`[Profile Update DB Error]:`, err.message);
                 return res.status(500).json({ error: err.message });
@@ -669,12 +703,23 @@ app.put('/api/users/:id', (req, res) => {
 // --- API Endpoints ---
 
 app.get('/api/products', (req, res) => {
-    // Return all available products + sold products that were sold less than 47 hours ago
+    // Return all available products + sold products that were sold less than 47 hours ago,
+    // together with the seller's verified badge and seller rating for the product card.
     const query = `
-        SELECT * FROM products 
-        WHERE status = 'available' 
-        OR (status = 'sold' AND sold_at > DATE_SUB(NOW(), INTERVAL 47 HOUR))
-        ORDER BY date DESC
+        SELECT p.*,
+               COALESCE(u.verified, 0) AS seller_verified,
+               sr.avg_stars AS seller_rating_avg,
+               COALESCE(sr.rating_count, 0) AS seller_rating_count
+        FROM products p
+        LEFT JOIN users u ON u.id = p.user_id
+        LEFT JOIN (
+            SELECT ratee_id, AVG(stars) AS avg_stars, COUNT(*) AS rating_count
+            FROM user_ratings WHERE ratee_role = 'seller'
+            GROUP BY ratee_id
+        ) sr ON sr.ratee_id = p.user_id
+        WHERE p.status = 'available'
+        OR (p.status = 'sold' AND p.sold_at > DATE_SUB(NOW(), INTERVAL 47 HOUR))
+        ORDER BY p.date DESC
     `;
     db.query(query, (err, results) => {
         if (err) return res.status(500).json({ error: err.message });
@@ -994,6 +1039,123 @@ app.delete('/api/favorites/:userId/:productId', (req, res) => {
     db.query(query, [userId, productId], (err, results) => {
         if (err) return res.status(500).json({ error: err.message });
         res.json({ message: 'Removed from favorites' });
+    });
+});
+
+// --- Public Profile, Ratings and Shop Photos ---
+
+// Everything a profile page needs for one user
+app.get('/api/profile/:id', async (req, res) => {
+    const userId = Number(req.params.id);
+    if (!userId) return res.status(400).json({ error: 'Invalid user id' });
+    try {
+        const [users] = await db.promise().query(
+            'SELECT id, full_name, bio, address, profile_image, total_sold, verified, created_at FROM users WHERE id = ?',
+            [userId]
+        );
+        if (users.length === 0) return res.status(404).json({ error: 'User not found' });
+
+        const [photos] = await db.promise().query(
+            'SELECT id, image, caption, position FROM shop_photos WHERE user_id = ? ORDER BY position ASC, id ASC',
+            [userId]
+        );
+
+        const [summary] = await db.promise().query(
+            'SELECT ratee_role, AVG(stars) AS avg_stars, COUNT(*) AS rating_count FROM user_ratings WHERE ratee_id = ? GROUP BY ratee_role',
+            [userId]
+        );
+
+        const [recent] = await db.promise().query(
+            'SELECT r.stars, r.comment, r.ratee_role, r.created_at, u.full_name AS rater_name ' +
+            'FROM user_ratings r LEFT JOIN users u ON u.id = r.rater_id ' +
+            'WHERE r.ratee_id = ? ORDER BY r.updated_at DESC LIMIT 20',
+            [userId]
+        );
+
+        const [listings] = await db.promise().query(
+            'SELECT id, name_en, name_ar, price, category, `condition`, location, image, date, status ' +
+            'FROM products WHERE user_id = ? AND status = \'available\' ORDER BY date DESC LIMIT 50',
+            [userId]
+        );
+
+        const seller = summary.find(r => r.ratee_role === 'seller') || { avg_stars: null, rating_count: 0 };
+        const buyer = summary.find(r => r.ratee_role === 'buyer') || { avg_stars: null, rating_count: 0 };
+
+        res.json({
+            user: users[0],
+            shop_photos: photos,
+            ratings: {
+                seller: { average: seller.avg_stars ? Number(seller.avg_stars) : 0, count: Number(seller.rating_count || 0) },
+                buyer: { average: buyer.avg_stars ? Number(buyer.avg_stars) : 0, count: Number(buyer.rating_count || 0) },
+                recent: recent
+            },
+            listings: listings
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Rate someone as a seller or as a buyer (one rating per person per role; posting again updates it)
+app.post('/api/ratings', requireAuth, (req, res) => {
+    const { ratee_id, role, stars, comment } = req.body;
+    const rateeId = Number(ratee_id);
+    const starsValue = Number(stars);
+    const rateeRole = role === 'buyer' ? 'buyer' : 'seller';
+
+    if (!rateeId) return res.status(400).json({ error: 'Missing ratee_id' });
+    if (rateeId === Number(req.userId)) return res.status(400).json({ error: 'You cannot rate yourself' });
+    if (!Number.isFinite(starsValue) || starsValue < 1 || starsValue > 5) {
+        return res.status(400).json({ error: 'Rating must be between 1 and 5' });
+    }
+
+    const query = 'INSERT INTO user_ratings (rater_id, ratee_id, ratee_role, stars, comment) VALUES (?, ?, ?, ?, ?) ' +
+        'ON DUPLICATE KEY UPDATE stars = VALUES(stars), comment = VALUES(comment)';
+    db.query(query, [req.userId, rateeId, rateeRole, Math.round(starsValue), comment || null], (err) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ message: 'Rating saved' });
+    });
+});
+
+// --- Shop Photos ---
+
+app.get('/api/shop-photos/:userId', (req, res) => {
+    db.query(
+        'SELECT id, image, caption, position FROM shop_photos WHERE user_id = ? ORDER BY position ASC, id ASC',
+        [req.params.userId],
+        (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json(rows);
+        }
+    );
+});
+
+app.post('/api/shop-photos', requireAuth, (req, res) => {
+    const { image, caption } = req.body;
+    if (!image) return res.status(400).json({ error: 'Missing image' });
+    db.query('SELECT COUNT(*) AS total FROM shop_photos WHERE user_id = ?', [req.userId], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (Number(rows[0].total) >= 12) return res.status(400).json({ error: 'Shop photo limit reached (12 photos)' });
+        db.query(
+            'INSERT INTO shop_photos (user_id, image, caption, position) VALUES (?, ?, ?, ?)',
+            [req.userId, image, caption || null, Number(rows[0].total)],
+            (insertErr, result) => {
+                if (insertErr) return res.status(500).json({ error: insertErr.message });
+                res.status(201).json({ message: 'Photo added', id: result.insertId });
+            }
+        );
+    });
+});
+
+app.delete('/api/shop-photos/:id', requireAuth, (req, res) => {
+    db.query('SELECT user_id FROM shop_photos WHERE id = ?', [req.params.id], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (rows.length === 0) return res.status(404).json({ error: 'Photo not found' });
+        if (Number(rows[0].user_id) !== Number(req.userId)) return res.status(403).json({ error: 'Forbidden' });
+        db.query('DELETE FROM shop_photos WHERE id = ?', [req.params.id], (deleteErr) => {
+            if (deleteErr) return res.status(500).json({ error: deleteErr.message });
+            res.json({ message: 'Photo deleted' });
+        });
     });
 });
 
