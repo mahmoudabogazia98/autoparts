@@ -4751,7 +4751,9 @@ body.dark-mode .bubble.out, [data-theme="dark"] .bubble.out { background: #16653
     .nav-actions { gap: 3px !important; margin-left: 0 !important; }
     .auth-buttons { gap: 3px !important; }
     .auth-buttons .btn { padding: 5px 6px !important; }
-    .nav-brand { margin-right: 0 !important; flex: 1 1 auto !important; }
+    .nav-brand { margin-right: 0 !important; flex: 1 1 auto !important; min-width: 0 !important; overflow: hidden; }
+    .nav-brand a { display: block; max-width: 44vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .header-tools { flex-shrink: 0; }
 }
 
 /* Deals and listing context inside chat */
