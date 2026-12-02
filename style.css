@@ -4724,3 +4724,11 @@ body.dark-mode .bubble.out, [data-theme="dark"] .bubble.out { background: #16653
 .bubble .tick.read { color: #0984e3; opacity: 1; }
 .bubble-actions { display: flex; gap: 6px; margin-top: 4px; justify-content: flex-end; opacity: 0.75; }
 .bubble-actions button { border: none; background: rgba(0,0,0,0.06); color: inherit; width: 22px; height: 22px; border-radius: 50%; cursor: pointer; font-size: 0.66rem; }
+
+/* Messages page on phones: keep the composer clear of the floating chat button */
+.nav-messages { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.nav-messages .nav-chat-svg { display: block; }
+@media (max-width: 768px) {
+    .messages-page { padding-bottom: 100px; }
+    .messages-page .thread-messages { max-height: 45vh; }
+}

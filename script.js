@@ -1425,7 +1425,8 @@ function injectMessagesNav() {
     link.id = 'navMessagesLink';
     link.className = 'btn-icon nav-messages';
     link.title = currentLang === 'en' ? 'Messages' : 'الرسائل';
-    link.innerHTML = '<i class="fas fa-comment-dots"></i><span class="badge" id="navMessagesBadge" style="display:none;">0</span>';
+    // Inline SVG (speech bubble with dots) so the icon never depends on the icon font loading
+    link.innerHTML = '<svg class="nav-chat-svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 5.92 2 10.75c0 2.55 1.27 4.84 3.3 6.44-.14 1.2-.64 2.5-1.6 3.6a.6.6 0 0 0 .55.98c2.1-.3 3.76-1.1 4.9-1.9.9.2 1.84.3 2.85.3 5.52 0 10-3.92 10-8.75S17.52 2 12 2zM7.5 11.9a1.15 1.15 0 1 1 0-2.3 1.15 1.15 0 0 1 0 2.3zm4.5 0a1.15 1.15 0 1 1 0-2.3 1.15 1.15 0 0 1 0 2.3zm4.5 0a1.15 1.15 0 1 1 0-2.3 1.15 1.15 0 0 1 0 2.3z"/></svg><span class="badge" id="navMessagesBadge" style="display:none;">0</span>';
     const favoritesBtn = document.getElementById('openFavoritesModal');
     if (favoritesBtn && favoritesBtn.parentElement === tools) {
         tools.insertBefore(link, favoritesBtn);
