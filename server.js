@@ -115,11 +115,19 @@ function isTransientDbError(err) {
 const MAX_IMAGE_CHARS = 300 * 1024;
 
 const DB_POOL_SIZE = Math.max(1, Number(process.env.DB_POOL_SIZE || 1));
-const DB_MAX_CONCURRENT = Math.max(1, Number(process.env.DB_MAX_CONCURRENT || 3));
-const DB_QUEUE_WAIT_MS = 4000;      // how long a request may wait for a slot before failing fast
+const DB_MAX_CONCURRENT = Math.max(1, Number(process.env.DB_MAX_CONCURRENT || 2));
+const DB_QUEUE_WAIT_MS = 5000;      // how long a request may wait for a slot before failing fast
 const DB_QUERY_TIMEOUT_MS = 6000;   // no single query may outlive a request
 const DB_CONNECT_TIMEOUT_MS = 5000;
-const DB_MAX_ATTEMPTS = 3;          // a dropped connection is retried twice, never nine times
+const DB_MAX_ATTEMPTS = 5;          // a refused connection is retried briefly, never nine times
+// Vercel scales out one instance per concurrent request, and every instance wants a connection
+// from a host that allows five in total. So a warm connection is kept only for the length of a
+// burst (a page load fires its calls together) and handed straight back, which leaves the other
+// instances a slot to take.
+const DB_IDLE_RELEASE_MS = 500;
+// A frozen instance cannot close its socket, so the server is told to drop it quickly instead of
+// at the add-on's 300s default. That keeps a dead instance from holding a slot for five minutes.
+const DB_SESSION_WAIT_TIMEOUT = 30;
 
 const pool = mysql.createPool({
     ...dbConfig,
@@ -129,14 +137,17 @@ const pool = mysql.createPool({
     connectTimeout: DB_CONNECT_TIMEOUT_MS,
     enableKeepAlive: true,
     keepAliveInitialDelay: 10000,
-    // Recycle idle sockets well below the add-on's wait_timeout of 300s, so we never hand out
-    // a connection the server has already closed.
-    idleTimeout: 30000,
+    // Release an idle socket almost at once: slots are scarcer than connections.
+    idleTimeout: DB_IDLE_RELEASE_MS,
     maxIdle: DB_POOL_SIZE,
     multipleStatements: true,
     ssl: { rejectUnauthorized: false }
 });
 const poolp = pool.promise();
+// mysql2 queues commands per connection in order, so this runs before the first query on it.
+pool.on('connection', (conn) => {
+    conn.query(`SET SESSION wait_timeout = ${DB_SESSION_WAIT_TIMEOUT}, SESSION interactive_timeout = ${DB_SESSION_WAIT_TIMEOUT}`, () => {});
+});
 
 // In-process gate: a burst waits its turn instead of piling onto the one connection.
 let dbActive = 0;
@@ -212,7 +223,7 @@ async function dbRun(sql, params) {
             } catch (err) {
                 lastErr = err;
                 if (!isTransientDbError(err) || attempt === DB_MAX_ATTEMPTS) break;
-                const wait = 120 * attempt + Math.floor(Math.random() * 120);
+                const wait = 200 * attempt + Math.floor(Math.random() * 200);
                 await new Promise((r) => setTimeout(r, wait));
             }
         }
