@@ -2001,7 +2001,15 @@ function updateAuthUI() {
         // Update Mobile Profile Trigger elements if they exist
         const triggerAvatar = document.getElementById('triggerAvatar');
         const triggerWelcome = document.getElementById('triggerWelcome');
-        if (triggerAvatar && currentUser.profile_image) triggerAvatar.src = currentUser.profile_image;
+        if (triggerAvatar) {
+            if (currentUser.profile_image) {
+                triggerAvatar.src = currentUser.profile_image;
+            } else {
+                const ch = String(currentUser.full_name || currentUser.shop_name || currentUser.email || '?').trim().charAt(0).toUpperCase().replace(/[<>&"']/g, '?');
+                const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#0984e3"/><text x="50" y="50" text-anchor="middle" dominant-baseline="central" font-family="Arial,sans-serif" font-size="46" fill="#fff">' + ch + '</text></svg>';
+                triggerAvatar.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+            }
+        }
         if (triggerWelcome) triggerWelcome.textContent = currentLang === 'ar' ? `مرحباً، ${currentUser.full_name}!` : `Welcome, ${currentUser.full_name}!`;
         
         if (el.userEmailSub) {
