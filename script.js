@@ -861,7 +861,7 @@ async function reportTarget(targetType, targetId) {
     const reason = window.prompt(ask, '');
     if (!reason || !reason.trim()) return;
     try {
-        const res = await fetch(API_URL + '/api/reports', {
+        const res = await fetch(`${API_URL}/reports`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ target_type: targetType, target_id: Number(targetId), reason: reason.trim() })

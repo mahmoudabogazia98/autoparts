@@ -553,11 +553,12 @@
                 statusBox.style.display = 'block';
                 statusBox.textContent = text;
                 statusBox.style.color = ok ? '#166534' : '#b91c1c';
+                try { statusBox.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* older browsers */ }
             }
 
             async function loadStatus() {
                 try {
-                    const res = await fetch(API_URL + '/api/verification-request');
+                    const res = await fetch(`${API_URL}/verification-request`);
                     if (res.status === 401) { showStatus('لازم تسجل دخول الأول.', false); return; }
                     const data = await res.json();
                     if (!data) {
@@ -579,12 +580,20 @@
 
             form.addEventListener('submit', async function (e) {
                 e.preventDefault();
+                const shopNameEl = document.getElementById('verifShopName');
+                const shopPhoneEl = document.getElementById('verifShopPhone');
+                const needBack = !!(backInput && backInput.offsetParent !== null);
+                if (!shopNameEl.value.trim()) { showStatus('اكتب اسم المحل الأول.', false); shopNameEl.focus(); return; }
+                if (!shopPhoneEl.value.trim()) { showStatus('اكتب رقم تليفون المحل.', false); shopPhoneEl.focus(); return; }
                 if (!signData) { const lbl = document.getElementById('verifSignLabel'); showStatus('لازم ترفع ' + ((lbl && lbl.textContent) || 'الصورة') + '.', false); return; }
-                if (backInput && backInput.offsetParent !== null && !backData) { showStatus('لازم ترفع صورة ظهر البطاقة كمان.', false); return; }
+                if (needBack && !backData) { showStatus('لازم ترفع صورة ظهر البطاقة كمان.', false); return; }
+                const TOO_BIG = 'الصورة كبيرة أوي. اختار صورة أصغر (أقل من 300 كيلوبايت) وجرب تاني.';
+                if (signData.length > 300 * 1024) { showStatus(TOO_BIG, false); return; }
+                if (backData && backData.length > 300 * 1024) { showStatus(TOO_BIG, false); return; }
                 const btn = document.getElementById('verifSubmitBtn');
                 btn.disabled = true;
                 try {
-                    const res = await fetch(API_URL + '/api/verification-request', {
+                    const res = await fetch(`${API_URL}/verification-request`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -596,10 +605,19 @@
                         })
                     });
                     const data = await res.json().catch(() => ({}));
-                    if (!res.ok) { showStatus(data.error || 'الطلب مابعتش', false); return; }
-                    showStatus('طلبك اتبعت وهو تحت المراجعة من المالك.', true);
+                    if (!res.ok) {
+                        let msg = currentLang === 'en'
+                            ? (data.message_en || data.error || 'The request did not go through. Please try again.')
+                            : (data.message_ar || data.error || 'الطلب مابعتش، جرب تاني.');
+                        if (res.status === 409) msg = 'عندك طلب توثيق مستني مراجعة المالك بالفعل.';
+                        if (res.status === 413) msg = TOO_BIG;
+                        if (res.status === 401) msg = 'لازم تسجل دخول تاني وانت بتبعت الطلب.';
+                        showStatus(msg, false);
+                        return;
+                    }
+                    showStatus('تم إرسال الطلب، والمالك هيراجعه.', true);
                     form.style.display = 'none';
-                } catch (err) { showStatus('الطلب مابعتش', false); }
+                } catch (err) { showStatus('الطلب مابعتش، اتأكد من الاتصال وجرب تاني.', false); }
                 finally { btn.disabled = false; }
             });
         })();
