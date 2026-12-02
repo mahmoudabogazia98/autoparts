@@ -4710,3 +4710,4 @@ body.dark-mode .bubble.out, [data-theme="dark"] .bubble.out { background: #16653
     .auth-main { padding: 24px; }
     .auth-form.auth-grid { grid-template-columns: 1fr; }
 }
+.auth-form.auth-grid select, .auth-form.auth-grid input { width: 100%; box-sizing: border-box; }
