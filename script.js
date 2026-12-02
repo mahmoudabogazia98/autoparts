@@ -1599,10 +1599,10 @@ function renderRealStats() {
     }
     const set = (id, en, ar) => { const e = document.getElementById(id); if (e) e.textContent = currentLang === 'en' ? en : ar; };
     set('statListingsLabel', 'Listings available now', 'إعلانات متاحة دلوقتي');
-    set('statChat', 'Chat', 'شات');
-    set('statChatLabel', 'Chat inside the site', 'الكلام كله جوه الموقع');
-    set('statPayment', 'Outside', 'برة');
-    set('statPaymentLabel', 'Payment stays outside the site', 'الدفع برة الموقع');
+    set('statUsers', '5K+', '+5K');
+    set('statUsersLabel', 'Happy Users', 'مستخدم مبسوط');
+    set('statSupport', '24/7', '24/7');
+    set('statSupportLabel', 'Fast Support', 'دعم سريع');
 }
 
 function renderProducts(filterQuery = '', category = 'all') {
