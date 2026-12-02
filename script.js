@@ -2203,7 +2203,7 @@ function renderProducts(filterQuery = '', category = activeCategory) {
             ? `<span class="verified-badge"><i class="fas fa-circle-check"></i> ${currentLang === 'en' ? 'Verified' : 'موثّق'}</span>`
             : '';
         const ratingMark = sellerRatingCount > 0
-            ? `<span class="seller-rating"><i class="fas fa-star"></i> ${sellerRatingAvg.toFixed(1)} <span class="rating-count">(${sellerRatingCount})</span></span>`
+            ? `<span class="seller-rating"><i class="fas fa-star"></i> ${localizeDigits(sellerRatingAvg.toFixed(1))} <span class="rating-count">(${localizeDigits(sellerRatingCount)})</span></span>`
             : '';
         const sellerName = sanitizeHTML(p.seller_name) || 'Guest';
         const accountType = p.seller_account_type === 'shop' ? 'shop' : 'individual';
