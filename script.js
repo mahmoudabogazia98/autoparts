@@ -556,6 +556,7 @@ function fetchWithTimeout(url, options = {}, ms = 10000) {
 })();
 
 
+
 // --- Icon set ---
 // One consistent line-icon set (Lucide) drawn as inline SVG, so the site does not
 // depend on an icon font and every icon inherits the text colour and size.
@@ -657,8 +658,15 @@ const LINE_ICONS = {
   'fa-circle-notch':'<path d=\'M21 12a9 9 0 1 1-6.219-8.56\' />',
   'fa-grip':'<circle cx=\'12\' cy=\'5\' r=\'1\' /> <circle cx=\'19\' cy=\'5\' r=\'1\' /> <circle cx=\'5\' cy=\'5\' r=\'1\' /> <circle cx=\'12\' cy=\'12\' r=\'1\' /> <circle cx=\'19\' cy=\'12\' r=\'1\' /> <circle cx=\'5\' cy=\'12\' r=\'1\' /> <circle cx=\'12\' cy=\'19\' r=\'1\' /> <circle cx=\'19\' cy=\'19\' r=\'1\' /> <circle cx=\'5\' cy=\'19\' r=\'1\' />',
   'fa-ellipsis':'<circle cx=\'12\' cy=\'12\' r=\'1\' /> <circle cx=\'19\' cy=\'12\' r=\'1\' /> <circle cx=\'5\' cy=\'12\' r=\'1\' />',
-  'fa-user-clock':'<circle cx=\'12\' cy=\'12\' r=\'10\' /> <polyline points=\'12 6 12 12 16 14\' />',
-  'fa-user-shield':'<path d=\'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\' /> <path d=\'m9 12 2 2 4-4\' />'
+  'fa-arrows-up-down':'<path d=\'m21 16-4 4-4-4\' /> <path d=\'M17 20V4\' /> <path d=\'m3 8 4-4 4 4\' /> <path d=\'M7 4v16\' />',
+  'fa-battery-full':'<rect width=\'16\' height=\'10\' x=\'2\' y=\'7\' rx=\'2\' ry=\'2\' /> <line x1=\'22\' x2=\'22\' y1=\'11\' y2=\'13\' /> <line x1=\'6\' x2=\'6\' y1=\'11\' y2=\'13\' /> <line x1=\'10\' x2=\'10\' y1=\'11\' y2=\'13\' /> <line x1=\'14\' x2=\'14\' y1=\'11\' y2=\'13\' />',
+  'fa-bolt-lightning':'<path d=\'M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z\' />',
+  'fa-brain':'<path d=\'M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z\' /> <path d=\'M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z\' /> <path d=\'M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4\' /> <path d=\'M17.599 6.5a3 3 0 0 0 .399-1.375\' /> <path d=\'M6.003 5.125A3 3 0 0 0 6.401 6.5\' /> <path d=\'M3.477 10.896a4 4 0 0 1 .585-.396\' /> <path d=\'M19.938 10.5a4 4 0 0 1 .585.396\' /> <path d=\'M6 18a4 4 0 0 1-1.967-.516\' /> <path d=\'M19.967 17.484A4 4 0 0 1 18 18\' />',
+  'fa-robot':'<path d=\'M12 8V4H8\' /> <rect width=\'16\' height=\'12\' x=\'4\' y=\'8\' rx=\'2\' /> <path d=\'M2 14h2\' /> <path d=\'M20 14h2\' /> <path d=\'M15 13v2\' /> <path d=\'M9 13v2\' />',
+  'fa-face-smile':'<circle cx=\'12\' cy=\'12\' r=\'10\' /> <path d=\'M8 14s1.5 2 4 2 4-2 4-2\' /> <line x1=\'9\' x2=\'9.01\' y1=\'9\' y2=\'9\' /> <line x1=\'15\' x2=\'15.01\' y1=\'9\' y2=\'9\' />',
+  'fa-thumbs-up':'<path d=\'M7 10v12\' /> <path d=\'M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z\' />',
+  'fa-language':'<path d=\'m5 8 6 6\' /> <path d=\'m4 14 6-6 2-3\' /> <path d=\'M2 5h12\' /> <path d=\'M7 2h1\' /> <path d=\'m22 22-5-10-5 10\' /> <path d=\'M14 18h6\' />',
+  'fa-wand-magic-sparkles':'<path d=\'M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z\' /> <path d=\'M20 3v4\' /> <path d=\'M22 5h-4\' /> <path d=\'M4 17v2\' /> <path d=\'M5 18H3\' />'
 };
 
 function upgradeIcons(root) {

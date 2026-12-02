@@ -171,6 +171,8 @@
                 document.head.appendChild(style);
             }
             const t = (en, ar) => (currentLang === 'en' ? en : ar);
+            // Arabic mode writes numbers with Arabic-Indic digits, like the rest of the site
+            const num = (v) => (typeof localizeDigits === 'function' ? localizeDigits(String(v)) : v);
             const el = (id) => document.getElementById(id);
             let loadedUsers = [];
             let currentTab = 'users';
@@ -193,7 +195,7 @@
                 const s = data.stats || {};
                 const cards = [
                     { label: t('Users', 'المستخدمين'), value: s.users_total || 0, icon: 'fa-users' },
-                    { label: t('Online now', 'متصل الآن') + ' (' + (data.online_window_minutes || 5) + t('m', ' د') + ')', value: s.users_online || 0, icon: 'fa-signal', highlight: true },
+                    { label: t('Online now', 'متصل الآن') + ' (' + num(data.online_window_minutes || 5) + t('m', ' د') + ')', value: s.users_online || 0, icon: 'fa-signal', highlight: true },
                     { label: t('New this week', 'جداد هذا الأسبوع'), value: s.users_new_week || 0, icon: 'fa-user-plus' },
                     { label: t('Available listings', 'إعلانات متاحة'), value: s.listings_available || 0, icon: 'fa-box' },
                     { label: t('Hidden listings', 'إعلانات مخفية'), value: s.listings_hidden || 0, icon: 'fa-eye-slash' },
@@ -209,7 +211,7 @@
                     <div class="admin-stat-card ${c.highlight ? 'highlight' : ''}">
                         <i class="fas ${c.icon}"></i>
                         <div>
-                            <div class="admin-stat-value">${c.value}</div>
+                            <div class="admin-stat-value">${num(c.value)}</div>
                             <div class="admin-stat-label">${c.label}</div>
                         </div>
                     </div>
@@ -224,10 +226,10 @@
                     const suspended = Number(u.is_suspended) === 1;
                     const isAdmin = u.role === 'admin';
                     const isOwner = Number(u.is_owner) === 1;
-                    const rating = Number(u.ratings_count) > 0 ? Number(u.seller_rating).toFixed(1) + ' (' + u.ratings_count + ')' : '-';
+                    const rating = Number(u.ratings_count) > 0 ? num(Number(u.seller_rating).toFixed(1) + ' (' + u.ratings_count + ')') : '-';
                     const displayName = (u.full_name && String(u.full_name).trim()) ? u.full_name : (u.email || t('No name', 'بدون اسم'));
                     return `<tr>
-                        <td data-label="#">${u.id}</td>
+                        <td data-label="#">${num(u.id)}</td>
                         <td data-label="${t('Name', 'الاسم')}">
                             <div class="admin-user-cell">
                                 <span class="online-dot ${online ? 'online' : ''}"></span>
@@ -243,7 +245,7 @@
                         </td>
                         <td data-label="${t('Type', 'النوع')}">${String(u.account_type) === 'shop' ? t('Shop', 'محل') : t('Individual', 'فرد')}</td>
                         <td data-label="${t('Phone', 'الهاتف')}">${u.phone || '-'}</td>
-                        <td data-label="${t('Listings', 'الإعلانات')}">${u.listings_count || 0}</td>
+                        <td data-label="${t('Listings', 'الإعلانات')}">${num(u.listings_count || 0)}</td>
                         <td data-label="${t('Rating', 'التقييم')}">${rating}</td>
                         <td data-label="${t('Joined', 'تاريخ التسجيل')}">${fmtDate(u.created_at)}</td>
                         <td data-label="${t('Last seen', 'آخر ظهور')}">${u.last_seen_at ? fmtDateTime(u.last_seen_at) : '-'}</td>
@@ -273,7 +275,7 @@
                     const name = currentLang === 'en' ? p.name_en : p.name_ar;
                     const hidden = p.status === 'hidden';
                     return `<tr>
-                        <td>${p.id}</td>
+                        <td>${num(p.id)}</td>
                         <td><img src="${p.image}" alt="" style="width:56px; height:56px; object-fit:cover; border-radius:8px;"></td>
                         <td>${name}</td>
                         <td>${p.seller_name || '-'}</td>
