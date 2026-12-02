@@ -109,6 +109,9 @@ const MAX_IMAGE_CHARS = 300 * 1024;
 // Every query opens its own connection and closes it when the query finishes, so an
 // instance never sits on a slot of the 5-connection host between requests.
 const DB_MAX_ATTEMPTS = 9; // about 6s of patience, under the 10s serverless limit
+// No single query may outlive a request: a hung one used to wedge the whole instance.
+const DB_CONNECT_TIMEOUT_MS = 4000;
+const DB_QUERY_TIMEOUT_MS = 6000;
 
 const connectionOptions = {
     ...dbConfig,
@@ -120,10 +123,23 @@ const connectionOptions = {
 function openConnection() {
     return new Promise((resolve, reject) => {
         let attempt = 1;
+        let settled = false;
+        const finish = (err, conn) => {
+            if (settled) return;
+            settled = true;
+            if (err) reject(err); else resolve(conn);
+        };
         const tryOnce = () => {
             const conn = mysql.createConnection(connectionOptions);
+            // A connect that never answers must not leave this promise pending for ever:
+            // every caller would then wait on it and the endpoint would hang.
+            const timer = setTimeout(() => {
+                try { conn.destroy(); } catch (e) { /* ignore */ }
+                finish(Object.assign(new Error('Database connection timed out'), { code: 'CONN_TIMEOUT' }));
+            }, DB_CONNECT_TIMEOUT_MS);
             conn.connect((err) => {
-                if (!err) return resolve(conn);
+                clearTimeout(timer);
+                if (!err) return finish(null, conn);
                 try { conn.destroy(); } catch (e) { /* ignore */ }
                 if (isTransientDbError(err) && attempt < DB_MAX_ATTEMPTS) {
                     const wait = Math.min(1000, 200 * Math.pow(1.6, attempt - 1)) + Math.floor(Math.random() * 250);
@@ -131,7 +147,7 @@ function openConnection() {
                     setTimeout(tryOnce, wait);
                     return;
                 }
-                reject(err);
+                finish(err);
             });
         };
         tryOnce();
@@ -142,24 +158,39 @@ const db = {
     on() { return db; },
     query(sql, params, cb) {
         if (typeof params === 'function') { cb = params; params = undefined; }
+        let settled = false;
+        const timer = setTimeout(() => done(Object.assign(new Error('Database query timed out'), { code: 'QUERY_TIMEOUT' })), DB_QUERY_TIMEOUT_MS);
+        function done(err, rows, fields) {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (cb) cb(err, rows, fields);
+        }
         openConnection().then((conn) => {
             conn.query(sql, params, (err, rows, fields) => {
-                try { conn.end(() => {}); } catch (e) { /* ignore */ }
-                if (cb) cb(err, rows, fields);
+                try { conn.destroy(); } catch (e) { /* ignore */ }
+                done(err, rows, fields);
             });
-        }).catch((err) => { if (cb) cb(err); });
+        }).catch((err) => done(err));
     },
     promise() {
         return {
             async query(sql, params) {
                 const conn = await openConnection();
-                try { return await conn.promise().query(sql, params); }
-                finally { try { conn.end(() => {}); } catch (e) { /* ignore */ } }
+                try {
+                    return await new Promise((resolve, reject) => {
+                        const timer = setTimeout(() => reject(Object.assign(new Error('Database query timed out'), { code: 'QUERY_TIMEOUT' })), DB_QUERY_TIMEOUT_MS);
+                        conn.query(sql, params, (err, rows, fields) => {
+                            clearTimeout(timer);
+                            if (err) reject(err); else resolve([rows, fields]);
+                        });
+                    });
+                } finally { try { conn.destroy(); } catch (e) { /* ignore */ } }
             },
             async getConnection() {
                 const conn = await openConnection();
                 const pc = conn.promise();
-                const close = () => { try { conn.end(() => {}); } catch (e) { /* ignore */ } };
+                const close = () => { try { conn.destroy(); } catch (e) { /* ignore */ } };
                 pc.release = close;
                 pc.end = close;
                 return pc;
