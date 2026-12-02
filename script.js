@@ -1905,7 +1905,10 @@ function categoryCount(cat) {
 
 function updateCategoryCounts() {
     document.querySelectorAll('#categoryRow .chip-count').forEach(span => {
-        span.textContent = localizeDigits(categoryCount(span.dataset.count));
+        const n = categoryCount(span.dataset.count);
+        // a row of zeros next to one listing looks broken, so only show a real number
+        span.textContent = localizeDigits(n);
+        span.style.display = n > 0 ? '' : 'none';
     });
 }
 
