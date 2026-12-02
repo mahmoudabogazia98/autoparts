@@ -244,7 +244,7 @@
                 const r = profileData.ratings;
                 el('pubSellerRatingPill').innerHTML = '<i class="fas fa-store"></i> ' + t('As a seller: ', 'كـ بائع: ') + starsText(r.seller.average, r.seller.count);
                 el('pubBuyerRatingPill').innerHTML = '<i class="fas fa-bag-shopping"></i> ' + t('As a buyer: ', 'كـ مشتري: ') + starsText(r.buyer.average, r.buyer.count);
-                el('pubProfileSoldPill').innerHTML = '<i class="fas fa-box"></i> ' + t('Sold: ', 'مبيعات: ') + (u.total_sold || 0);
+                el('pubProfileSoldPill').innerHTML = '<i class="fas fa-box"></i> ' + t('Confirmed deals: sold ', 'صفقات مؤكدة: بيع ') + (u.deals_sold || 0) + t(', bought ', '، شراء ') + (u.deals_bought || 0);
 
                 // Shop photos
                 const photos = profileData.shop_photos || [];

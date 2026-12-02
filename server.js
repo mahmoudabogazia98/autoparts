@@ -2289,6 +2289,11 @@ app.get('/api/profile/:id', async (req, res) => {
             [userId]
         );
 
+        const [dealCounts] = await db.promise().query(
+            "SELECT (SELECT COUNT(*) FROM deals WHERE seller_id = ? AND status = 'confirmed') AS sold, (SELECT COUNT(*) FROM deals WHERE buyer_id = ? AND status = 'confirmed') AS bought", [userId, userId]);
+        users[0].deals_sold = Number(dealCounts[0].sold);
+        users[0].deals_bought = Number(dealCounts[0].bought);
+
         const seller = summary.find(r => r.ratee_role === 'seller') || { avg_stars: null, rating_count: 0 };
         const buyer = summary.find(r => r.ratee_role === 'buyer') || { avg_stars: null, rating_count: 0 };
 
