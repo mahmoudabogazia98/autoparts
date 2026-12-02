@@ -5099,5 +5099,5 @@ a.seller-info:hover .seller-avatar {
     .auth-buttons .btn i { margin: 0 !important; font-size: 1rem !important; }
     .auth-buttons .btn { white-space: nowrap; }
     .nav-brand { flex: 1 1 auto !important; min-width: 0 !important; }
-    .nav-brand a { max-width: 100%; font-size: 0.78rem !important; }
+    .nav-brand a { max-width: 100%; font-size: 0.72rem !important; letter-spacing: 0 !important; }
 }
