@@ -738,6 +738,43 @@ function showLoginPrompt(message) {
 window.showLoginPrompt = showLoginPrompt;
 window.guestHintHTML = guestHintHTML;
 
+// --- Guest reminder ---
+// A visitor browses freely. After ten minutes of browsing we show one gentle,
+// dismissible reminder to register; it never comes back in the same session.
+function showGuestReminder() {
+    if (currentUser) return;
+    if (document.getElementById('guestReminder')) return;
+    const isEn = currentLang === 'en';
+    const bar = document.createElement('div');
+    bar.id = 'guestReminder';
+    bar.className = 'guest-reminder';
+    bar.innerHTML = `
+        <div class="guest-reminder-text">
+            <i class="fas fa-hand-sparkles"></i>
+            <span>${isEn
+                ? 'Enjoying the site? Create a free account to contact sellers and save the parts you like.'
+                : 'عاجبك الموقع؟ اعمل حساب مجاني عشان تتواصل مع البائعين وتحفظ القطع اللي تعجبك.'}</span>
+        </div>
+        <div class="guest-reminder-actions">
+            <a href="register.html" class="btn btn-primary">${isEn ? 'Create an account' : 'إنشاء حساب'}</a>
+            <a href="login.html" class="btn btn-outline">${isEn ? 'Log in' : 'تسجيل الدخول'}</a>
+            <button type="button" class="guest-reminder-close" aria-label="close">&times;</button>
+        </div>`;
+    document.body.appendChild(bar);
+    const remember = () => { try { sessionStorage.setItem('guestReminderSeen', '1'); } catch (e) { /* storage blocked */ } };
+    bar.querySelector('.guest-reminder-close').addEventListener('click', () => { bar.remove(); remember(); });
+    remember();
+}
+window.showGuestReminder = showGuestReminder;
+
+function setupGuestReminder() {
+    if (currentUser) return;
+    try {
+        if (sessionStorage.getItem('guestReminderSeen')) return;
+    } catch (e) { /* storage blocked: still show it once per page */ }
+    setTimeout(showGuestReminder, 10 * 60 * 1000);
+}
+
 // --- Initialization ---
 // --- Limit Logic ---
 async function syncUserLimit() {
@@ -4006,5 +4043,6 @@ function initUploadLogic() {
 // Ensure init runs on DOMContentLoaded
 document.addEventListener('DOMContentLoaded', () => {
     console.log('--- DOMContentLoaded ---');
+    setupGuestReminder();
     init().catch(err => console.error('Init Error:', err));
 });
