@@ -4752,6 +4752,7 @@ body.dark-mode .bubble.out, [data-theme="dark"] .bubble.out { background: #16653
     .auth-buttons { gap: 3px !important; }
     .auth-buttons .btn { padding: 5px 6px !important; }
     .nav-brand { margin-right: 0 !important; flex: 1 1 auto !important; min-width: 0 !important; overflow: hidden; }
+    .header-tools a[href="requests.html"].btn-icon { display: none !important; }
     .nav-brand a { display: block; max-width: 44vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .header-tools { flex-shrink: 0; }
 }
