@@ -2335,9 +2335,14 @@ async function renderDashboard() {
     }
 
     try {
-        // Fetch all user products (including old sold ones) from specialized endpoint
-        const response = await fetch(`${API_URL}/products/user/${currentUser.id}`);
-        if (!response.ok) throw new Error('Failed to fetch user listings');
+        // Fetch all user products (including old sold ones) from specialized endpoint, once retried
+        let response = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+            response = await fetch(`${API_URL}/products/user/${currentUser.id}`);
+            if (response.ok) break;
+            if (attempt === 0) await new Promise(r => setTimeout(r, 1200));
+        }
+        if (!response || !response.ok) throw new Error('Failed to fetch user listings');
         const userProducts = await response.json();
 
         el.userListings.innerHTML = '';
@@ -2406,7 +2411,10 @@ async function renderDashboard() {
 
     } catch (err) {
         console.error('Error rendering dashboard:', err);
-        el.userListings.innerHTML = '<p>Error loading listings.</p>';
+        const msg = translations[currentLang].load_error || 'Could not load. Try again.';
+        const btn = translations[currentLang].load_retry || 'Try again';
+        el.userListings.innerHTML = `<div class="load-error"><i class="fas fa-triangle-exclamation"></i><p>${msg}</p>` +
+            `<button type="button" class="btn btn-primary" onclick="renderDashboard()">${btn}</button></div>`;
     }
 }
 

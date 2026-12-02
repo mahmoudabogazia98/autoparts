@@ -299,6 +299,7 @@
                 }
             }
 
+            window.loadPublicProfile = load;
             async function load() {
                 if (!profileUserId) {
                     el('pubProfileLoading').style.display = 'none';
@@ -306,9 +307,17 @@
                     el('pubProfileError').textContent = t('No user specified.', 'مفيش مستخدم محدد.');
                     return;
                 }
+                let res = null;
+                for (let attempt = 0; attempt < 2; attempt++) {
+                    try {
+                        res = await fetch(API_URL + '/profile/' + profileUserId);
+                        if (res.ok) break;
+                        if (res.status === 404) break; // a missing user is not a busy database
+                    } catch (err) { res = null; }
+                    if (attempt === 0) await new Promise(r => setTimeout(r, 1200));
+                }
                 try {
-                    const res = await fetch(API_URL + '/profile/' + profileUserId);
-                    if (!res.ok) throw new Error('not found');
+                    if (!res || !res.ok) throw new Error('not found');
                     profileData = await res.json();
                     el('pubProfileLoading').style.display = 'none';
                     el('pubProfileContent').style.display = 'block';
@@ -316,7 +325,8 @@
                 } catch (err) {
                     el('pubProfileLoading').style.display = 'none';
                     el('pubProfileError').style.display = 'block';
-                    el('pubProfileError').textContent = t('This user could not be loaded.', 'مش قادر أحمّل بيانات المستخدم.');
+                    el('pubProfileError').innerHTML = '<p>' + t('This user could not be loaded.', 'مش قادر أحمّل بيانات المستخدم.') + '</p>' +
+                        '<button type="button" class="btn btn-primary" onclick="loadPublicProfile()">' + t('Try again', 'حاول تاني') + '</button>';
                 }
             }
 

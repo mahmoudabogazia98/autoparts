@@ -453,6 +453,7 @@
                 return data;
             }
 
+            window.loadAll = loadAll;
             async function loadAll() {
                 try {
                     const overview = await api('/admin/overview');
@@ -472,7 +473,8 @@
                 } catch (err) {
                     if (err.message !== 'forbidden') {
                         el('adminError').style.display = 'block';
-                        el('adminError').textContent = err.message;
+                        el('adminError').innerHTML = '<p>' + t('Could not load the panel right now.', 'مش قادرين نحمّل اللوحة دلوقتي.') + '</p>' +
+                            '<button type="button" class="btn btn-primary" onclick="loadAll()">' + t('Try again', 'حاول تاني') + '</button>';
                     }
                 }
             }

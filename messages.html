@@ -501,13 +501,28 @@
             }
 
             async function loadConversations() {
-                try {
-                    const res = await fetch(API_URL + '/messages/conversations');
-                    if (res.status === 401) return;
-                    const list = await res.json();
-                    renderConversations(Array.isArray(list) ? list : []);
-                } catch (err) { /* ignore */ }
+                let failed = false;
+                for (let attempt = 0; attempt < 2; attempt++) {
+                    try {
+                        const res = await fetch(API_URL + '/messages/conversations');
+                        if (res.status === 401) return;
+                        if (!res.ok) throw new Error('conversations ' + res.status);
+                        const list = await res.json();
+                        renderConversations(Array.isArray(list) ? list : []);
+                        return;
+                    } catch (err) {
+                        failed = true;
+                        if (attempt === 0) await new Promise(r => setTimeout(r, 1200));
+                    }
+                }
+                if (failed) {
+                    el('conversationsList').innerHTML = '<div class="load-error">' +
+                        '<i class="fas fa-triangle-exclamation"></i>' +
+                        '<p>' + t('Could not load your conversations.', 'مش قادرين نحمّل محادثاتك دلوقتي.') + '</p>' +
+                        '<button type="button" class="btn btn-primary" onclick="loadConversations()">' + t('Try again', 'حاول تاني') + '</button></div>';
+                }
             }
+            window.loadConversations = loadConversations;
 
             let threadSeq = 0, threadUser = null, lastGoodThread = false;
             function showThreadError(show) {
