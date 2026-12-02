@@ -4834,12 +4834,55 @@ body.dark-mode .bubble.out, [data-theme="dark"] .bubble.out { background: #16653
 }
 
 /* --- Category filter row (home) --- */
-.category-row { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 14px; margin-bottom: 6px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.category-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 6px 4px 12px;
+    margin: 0 0 8px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    /* soft fade at both edges so a scrolling row never looks cut off */
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+}
 .category-row::-webkit-scrollbar { display: none; }
-.category-chip { flex: 0 0 auto; padding: 9px 18px; border-radius: 999px; border: 1px solid var(--border-color); background: var(--card-bg); color: var(--text-color); font-family: inherit; font-size: 0.92rem; cursor: pointer; transition: background 0.2s, color 0.2s, border-color 0.2s; }
+.category-chip {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    padding: 0 18px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: var(--card-bg);
+    color: var(--text-color);
+    font-family: inherit;
+    font-size: 0.92rem;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    scroll-snap-align: start;
+    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
 .category-chip:hover { border-color: var(--primary-color); }
-.category-chip.active { background: var(--primary-color); border-color: var(--primary-color); color: #fff; font-weight: 600; }
-@media (max-width: 700px) { .category-row { gap: 8px; padding-bottom: 12px; } .category-chip { padding: 8px 15px; font-size: 0.88rem; } }
+.category-chip:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+.category-chip.active {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: #fff;
+    font-weight: 600;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.10);
+}
+@media (max-width: 700px) {
+    .category-row { gap: 8px; padding: 4px 2px 10px; }
+    .category-chip { height: 36px; padding: 0 14px; font-size: 0.86rem; }
+}
 
 /* Seller avatar on product cards */
 .seller-info {
