@@ -1335,7 +1335,8 @@ app.get('/api/messages/conversations', requireAuth, async (req, res) => {
                     id: person.id,
                     full_name: person.full_name,
                     profile_image: person.profile_image,
-                    verified: person.verified ? 1 : 0
+                    verified: person.verified ? 1 : 0,
+                    account_type: person.account_type || 'individual'
                 },
                 last_message: {
                     body: last.body || '',
