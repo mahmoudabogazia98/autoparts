@@ -200,6 +200,9 @@
                     { label: t('Sold listings', 'إعلانات مباعة'), value: s.listings_sold || 0, icon: 'fa-check' },
                     { label: t('Value of available listings', 'قيمة الإعلانات المتاحة'), value: formatPrice(s.listings_value || 0), icon: 'fa-coins' },
                     { label: t('Part requests', 'طلبات القطع'), value: s.requests_total || 0, icon: 'fa-clipboard-list' },
+                    { label: t('New today', 'جداد النهاردة'), value: s.users_new_today || 0, icon: 'fa-user-clock' },
+                    { label: t('Deals', 'التعاملات'), value: s.deals_total || 0, icon: 'fa-handshake' },
+                    { label: t('Verifications pending', 'توثيق مستني'), value: s.verifications_pending || 0, icon: 'fa-id-card' },
                     { label: t('Ratings', 'التقييمات'), value: s.ratings_total || 0, icon: 'fa-star' }
                 ];
                 el('adminStats').innerHTML = cards.map(c => `
@@ -232,11 +235,13 @@
                                     <a href="#" class="admin-user-name" onclick="adminOpenUser(${u.id}); return false;">${displayName}</a>
                                     ${u.email ? '<span class="admin-user-email">' + u.email + '</span>' : ''}
                                 </span>
+                                ${u.account_type ? '<span class="admin-role">' + (String(u.account_type) === 'shop' ? t('Shop', 'محل') : t('Individual', 'فرد')) + '</span>' : ''}
                                 ${verified ? '<span class="verified-badge"><i class="fas fa-circle-check"></i></span>' : ''}
                                 ${isAdmin ? '<span class="admin-role">' + t('Admin', 'أدمن') + '</span>' : ''}
                                 ${suspended ? '<span class="admin-role suspended-role">' + t('Suspended', 'موقوف') + '</span>' : ''}
                             </div>
                         </td>
+                        <td data-label="${t('Type', 'النوع')}">${String(u.account_type) === 'shop' ? t('Shop', 'محل') : t('Individual', 'فرد')}</td>
                         <td data-label="${t('Phone', 'الهاتف')}">${u.phone || '-'}</td>
                         <td data-label="${t('Listings', 'الإعلانات')}">${u.listings_count || 0}</td>
                         <td data-label="${t('Rating', 'التقييم')}">${rating}</td>
@@ -256,11 +261,11 @@
                 }).join('');
                 el('usersTable').innerHTML = `
                     <thead><tr>
-                        <th>#</th><th>${t('Name', 'الاسم')}</th><th>${t('Phone', 'الهاتف')}</th>
+                        <th>#</th><th>${t('Name', 'الاسم')}</th><th>${t('Type', 'النوع')}</th><th>${t('Phone', 'الهاتف')}</th>
                         <th>${t('Listings', 'الإعلانات')}</th><th>${t('Rating', 'التقييم')}</th><th>${t('Joined', 'تاريخ التسجيل')}</th>
                         <th>${t('Last seen', 'آخر ظهور')}</th><th>${t('Badge', 'التوثيق')}</th><th>${t('Actions', 'إجراءات')}</th>
                     </tr></thead>
-                    <tbody>${rows || '<tr><td colspan="10" class="muted">' + t('No users', 'لا يوجد مستخدمين') + '</td></tr>'}</tbody>`;
+                    <tbody>${rows || '<tr><td colspan="11" class="muted">' + t('No users', 'لا يوجد مستخدمين') + '</td></tr>'}</tbody>`;
             }
 
             function renderListings(listings) {

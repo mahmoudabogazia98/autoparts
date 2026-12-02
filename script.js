@@ -3958,8 +3958,21 @@ function initUploadLogic() {
     }
 }
 
+// --- Presence heartbeat ---
+// "Online now" in the owner panel means "active in the last five minutes", so a
+// signed-in page tells the server it is still here, at most once every two minutes.
+function startPresenceHeartbeat() {
+    if (!currentUser) return;
+    const ping = () => {
+        if (document.visibilityState === 'hidden') return;
+        fetch(API_URL + '/presence', { method: 'POST' }).catch(() => {});
+    };
+    setTimeout(ping, 5000);
+    setInterval(ping, 120000);
+}
+
 // Ensure init runs on DOMContentLoaded
 document.addEventListener('DOMContentLoaded', () => {
     console.log('--- DOMContentLoaded ---');
-    init().catch(err => console.error('Init Error:', err));
+    init().then(startPresenceHeartbeat).catch(err => console.error('Init Error:', err));
 });

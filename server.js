@@ -2078,6 +2078,9 @@ app.get('/api/admin/overview', async (req, res) => {
                 (SELECT COALESCE(SUM(price), 0) FROM products WHERE status = 'available') AS listings_value,
                 (SELECT COUNT(*) FROM sold_history) AS listings_archived,
                 (SELECT COUNT(*) FROM requests) AS requests_total,
+                (SELECT COUNT(*) FROM users WHERE DATE(created_at) = CURDATE()) AS users_new_today,
+                (SELECT COUNT(*) FROM deals) AS deals_total,
+                (SELECT COUNT(*) FROM verification_requests WHERE status = 'pending') AS verifications_pending,
                 (SELECT COUNT(*) FROM deal_ratings) AS ratings_total
         `, [onlineWindow]);
 
