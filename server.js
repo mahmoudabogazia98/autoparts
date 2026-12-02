@@ -1629,10 +1629,10 @@ app.post('/api/messages', requireAuth, (req, res) => {
                 });
         };
         if (!productId) return insertIt();
-        // A listing can only be attached when it belongs to the person receiving the message
-        db.query('SELECT id FROM products WHERE id = ? AND user_id = ?', [productId, recipientId], (pErr, prows) => {
+        // A listing can be attached when it belongs to one of the two people in this conversation
+        db.query('SELECT id FROM products WHERE id = ? AND (user_id = ? OR user_id = ?)', [productId, recipientId, req.userId], (pErr, prows) => {
             if (pErr) return res.status(500).json({ error: pErr.message });
-            if (prows.length === 0) return res.status(400).json({ error: 'That listing does not belong to this seller' });
+            if (prows.length === 0) return res.status(400).json({ error: 'That listing is not part of this conversation' });
             insertIt();
         });
     });
