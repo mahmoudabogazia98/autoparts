@@ -1009,7 +1009,7 @@ app.use('/api', (req, res, next) => {
 app.get('/api/products', (req, res) => {
     // Same list for everyone and no cookies involved: let the CDN share it for a few seconds
     // so a burst of visitors does not reach the database at all.
-    res.set('Cache-Control', 'public, s-maxage=5, stale-while-revalidate=30, stale-if-error=120');
+    res.set('Cache-Control', 'public, s-maxage=5, stale-if-error=120');
     // Return all available products + sold products that were sold less than 47 hours ago,
     // together with the seller's verified badge and seller rating for the product card.
     const query = `
