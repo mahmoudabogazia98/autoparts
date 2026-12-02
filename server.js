@@ -477,7 +477,7 @@ app.get('/api/health', (req, res) => {
                 ms: Date.now() - started
             });
         }
-        res.json({ status: 'ok', database: 'ok', ms: Date.now() - started });
+        res.json({ status: 'ok', database: 'ok', sessions: SESSION_READY ? 'ok' : 'not_configured', ms: Date.now() - started });
     });
 });
 
@@ -624,7 +624,17 @@ const registerRateLimiter = (req, res, next) => {
 const OWNER_EMAIL = 'admin@autopartshub.com';
 
 const SESSION_COOKIE = 'aph_session';
-const SESSION_SECRET = process.env.SESSION_SECRET || 'autoparts-hub-dev-session-secret';
+// Fail closed: a deployed server never signs sessions with a built-in default.
+// Without a real SESSION_SECRET (32+ characters) on Vercel or in production, session
+// issuing and checking are switched off (logins answer 503, every session reads as
+// logged out) while the rest of the site, including public browsing, keeps working.
+const IS_DEPLOYED = !!process.env.VERCEL || process.env.NODE_ENV === 'production';
+const SESSION_SECRET = process.env.SESSION_SECRET
+    || (IS_DEPLOYED ? '' : 'autoparts-hub-local-dev-only-session-secret');
+const SESSION_READY = SESSION_SECRET.length >= 32;
+if (!SESSION_READY) {
+    console.error('[SECURITY] SESSION_SECRET is missing or shorter than 32 characters: sessions are DISABLED until it is set.');
+}
 const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 function base64url(input) {
@@ -636,6 +646,7 @@ function fromBase64url(input) {
 }
 
 function signValue(value) {
+    if (!SESSION_READY) return '';
     return base64url(crypto.createHmac('sha256', SESSION_SECRET).update(value).digest());
 }
 
@@ -645,7 +656,7 @@ function createSessionToken(userId) {
 }
 
 function readSessionToken(token) {
-    if (!token || typeof token !== 'string') return null;
+    if (!SESSION_READY || !token || typeof token !== 'string') return null;
     const parts = token.split('.');
     if (parts.length !== 2) return null;
     const payload = parts[0];
@@ -688,6 +699,16 @@ function clearSessionCookie(req, res) {
     const attrs = [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
     if (isSecureRequest(req)) attrs.push('Secure');
     res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function requireSessionsReady(req, res, next) {
+    if (SESSION_READY) return next();
+    return res.status(503).json({
+        error: 'Sign in is temporarily unavailable',
+        code: 'SESSIONS_NOT_CONFIGURED',
+        message_ar: 'تسجيل الدخول متوقف مؤقتًا. كلّم إدارة الموقع.',
+        message_en: 'Sign in is temporarily unavailable. Please contact the site owner.'
+    });
 }
 
 function sessionUserId(req) {
@@ -762,7 +783,7 @@ app.get('/api/users/me/:id', async (req, res) => {
     }
 });
 
-app.post('/api/register', registerRateLimiter, async (req, res) => {
+app.post('/api/register', requireSessionsReady, registerRateLimiter, async (req, res) => {
     try {
         const { full_name, email, password, phone, address } = req.body;
         const accountType = req.body.account_type === 'shop' ? 'shop' : 'individual';
@@ -832,7 +853,7 @@ app.post('/api/register', registerRateLimiter, async (req, res) => {
     }
 });
 
-app.post('/api/login', authRateLimiter, (req, res) => {
+app.post('/api/login', requireSessionsReady, authRateLimiter, (req, res) => {
     const { email, password } = req.body;
     console.log(`[LOGIN ATTEMPT] Email: ${email}`);
     
