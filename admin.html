@@ -221,36 +221,41 @@
                     const isAdmin = u.role === 'admin';
                     const isOwner = Number(u.is_owner) === 1;
                     const rating = Number(u.ratings_count) > 0 ? Number(u.seller_rating).toFixed(1) + ' (' + u.ratings_count + ')' : '-';
+                    const displayName = (u.full_name && String(u.full_name).trim()) ? u.full_name : (u.email || t('No name', 'بدون اسم'));
                     return `<tr>
-                        <td>${u.id}</td>
-                        <td>
+                        <td data-label="#">${u.id}</td>
+                        <td data-label="${t('Name', 'الاسم')}">
                             <div class="admin-user-cell">
                                 <span class="online-dot ${online ? 'online' : ''}"></span>
-                                <a href="#" onclick="adminOpenUser(${u.id}); return false;">${u.full_name || '-'}</a>
+                                <span class="admin-user-main">
+                                    <a href="#" class="admin-user-name" onclick="adminOpenUser(${u.id}); return false;">${displayName}</a>
+                                    ${u.email ? '<span class="admin-user-email">' + u.email + '</span>' : ''}
+                                </span>
                                 ${verified ? '<span class="verified-badge"><i class="fas fa-circle-check"></i></span>' : ''}
                                 ${isAdmin ? '<span class="admin-role">' + t('Admin', 'أدمن') + '</span>' : ''}
                                 ${suspended ? '<span class="admin-role suspended-role">' + t('Suspended', 'موقوف') + '</span>' : ''}
                             </div>
                         </td>
-                        <td>${u.email || '-'}</td>
-                        <td>${u.phone || '-'}</td>
-                        <td>${u.listings_count || 0}</td>
-                        <td>${rating}</td>
-                        <td>${fmtDate(u.created_at)}</td>
-                        <td>${u.last_seen_at ? fmtDateTime(u.last_seen_at) : '-'}</td>
-                        <td>
+                        <td data-label="${t('Phone', 'الهاتف')}">${u.phone || '-'}</td>
+                        <td data-label="${t('Listings', 'الإعلانات')}">${u.listings_count || 0}</td>
+                        <td data-label="${t('Rating', 'التقييم')}">${rating}</td>
+                        <td data-label="${t('Joined', 'تاريخ التسجيل')}">${fmtDate(u.created_at)}</td>
+                        <td data-label="${t('Last seen', 'آخر ظهور')}">${u.last_seen_at ? fmtDateTime(u.last_seen_at) : '-'}</td>
+                        <td data-label="${t('Actions', 'إجراءات')}">
+                            <div class="admin-actions">
                             <button class="btn btn-sm ${verified ? 'btn-outline' : 'btn-primary'}" onclick="adminSetVerified(${u.id}, ${verified ? 0 : 1})">
                                 ${verified ? t('Remove badge', 'إزالة التوثيق') : t('Verify', 'توثيق')}
                             </button>
                             ${isAdmin ? '' : `<button class="btn btn-sm ${suspended ? 'btn-primary' : 'btn-outline'}" onclick="adminSetSuspended(${u.id}, ${suspended ? 0 : 1}, '${(u.full_name || '').replace(/'/g, '')}')">${suspended ? t('Reinstate', 'رجّعه') : t('Suspend', 'إيقاف')}</button>`}
                             ${isOwner ? '' : `<button class="btn btn-sm btn-outline" onclick="adminSetRole(${u.id}, '${isAdmin ? 'user' : 'admin'}', '${(u.full_name || '').replace(/'/g, '')}')">${isAdmin ? t('Remove admin', 'إلغاء الأدمن') : t('Make admin', 'خلّيه أدمن')}</button>`}
                             ${isAdmin ? '' : `<button class="btn btn-sm btn-danger" onclick="adminDeleteUser(${u.id}, '${(u.full_name || '').replace(/'/g, '')}')">${t('Delete', 'حذف')}</button>`}
+                            </div>
                         </td>
                     </tr>`;
                 }).join('');
                 el('usersTable').innerHTML = `
                     <thead><tr>
-                        <th>#</th><th>${t('Name', 'الاسم')}</th><th>${t('Email', 'البريد')}</th><th>${t('Phone', 'الهاتف')}</th>
+                        <th>#</th><th>${t('Name', 'الاسم')}</th><th>${t('Phone', 'الهاتف')}</th>
                         <th>${t('Listings', 'الإعلانات')}</th><th>${t('Rating', 'التقييم')}</th><th>${t('Joined', 'تاريخ التسجيل')}</th>
                         <th>${t('Last seen', 'آخر ظهور')}</th><th>${t('Badge', 'التوثيق')}</th><th>${t('Actions', 'إجراءات')}</th>
                     </tr></thead>

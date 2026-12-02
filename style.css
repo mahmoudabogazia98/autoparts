@@ -4641,8 +4641,39 @@ a.seller-info:hover { color: var(--primary-color); }
 .admin-search { width: 100%; max-width: 420px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border-color); background: var(--card-bg); color: inherit; margin-bottom: 14px; font-family: inherit; }
 .admin-table-wrap { overflow-x: auto; border: 1px solid var(--border-color); border-radius: 12px; background: var(--card-bg); }
 .admin-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-.admin-table th, .admin-table td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--border-color); white-space: nowrap; }
+.admin-table th, .admin-table td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--border-color); white-space: nowrap; vertical-align: middle; }
 html[dir="ltr"] .admin-table th, html[dir="ltr"] .admin-table td { text-align: left; }
+
+/* Users table: one readable person per row, no sideways scrolling at desktop width */
+#usersTable { table-layout: auto; }
+#usersTable th { white-space: nowrap; font-size: 0.82rem; color: var(--text-muted); }
+#usersTable td { padding: 12px 10px; }
+#usersTable tbody tr:last-child td { border-bottom: none; }
+#usersTable td:nth-child(2) { white-space: normal; min-width: 200px; }
+#usersTable .admin-user-cell { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.admin-user-main { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; }
+.admin-user-name { color: var(--text-color) !important; font-weight: 700; text-decoration: none; line-height: 1.35; }
+.admin-user-name:hover { color: var(--primary-color) !important; text-decoration: underline; }
+.admin-user-email { color: var(--text-muted); font-size: 0.78rem; font-weight: 400; word-break: break-all; }
+.admin-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; }
+html[dir="ltr"] .admin-actions { justify-content: flex-end; }
+#usersTable .admin-actions .btn { padding: 5px 10px; font-size: 0.78rem; }
+
+@media (max-width: 700px) {
+    /* Phones: one card per user instead of a table that scrolls sideways */
+    .admin-table-wrap:has(#usersTable) { overflow: visible; border: none; background: transparent; border-radius: 0; }
+    #usersTable, #usersTable tbody, #usersTable tr, #usersTable td { display: block; width: 100%; }
+    #usersTable thead { display: none; }
+    #usersTable tr { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+    #usersTable td { border: none; padding: 6px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; white-space: normal; text-align: start; }
+    #usersTable td::before { content: attr(data-label); color: var(--text-muted); font-size: 0.76rem; font-weight: 700; flex: 0 0 auto; }
+    #usersTable td:nth-child(1) { display: none; }
+    #usersTable td:nth-child(2) { min-width: 0; }
+    #usersTable td:nth-child(2)::before { display: none; }
+    #usersTable td:last-child { display: block; padding-top: 10px; }
+    #usersTable td:last-child::before { display: block; margin-bottom: 8px; }
+    #usersTable .admin-actions { justify-content: flex-start; }
+}
 .admin-table thead th { background: rgba(9, 132, 227, 0.06); font-weight: 700; }
 .admin-user-cell { display: inline-flex; align-items: center; gap: 8px; }
 .online-dot { width: 9px; height: 9px; border-radius: 50%; background: #cbd5e1; display: inline-block; }
