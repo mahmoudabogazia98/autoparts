@@ -320,6 +320,7 @@
                     if (!res || !res.ok) throw new Error('not found');
                     profileData = await res.json();
                     el('pubProfileLoading').style.display = 'none';
+                    el('pubProfileError').style.display = 'none'; // a successful retry clears the error box
                     el('pubProfileContent').style.display = 'block';
                     render();
                 } catch (err) {
