@@ -106,70 +106,67 @@ const DB_TRANSIENT_CODES = [
 // One photo may store at most this many base64 characters (~300 KB of image data).
 const MAX_IMAGE_CHARS = 300 * 1024;
 
-const db = mysql.createPool({
+// Every query opens its own connection and closes it when the query finishes, so an
+// instance never sits on a slot of the 5-connection host between requests.
+const DB_MAX_ATTEMPTS = 9; // about 6s of patience, under the 10s serverless limit
+
+const connectionOptions = {
     ...dbConfig,
-    waitForConnections: true,
-    connectionLimit: 1,
-    // Hold no connection between requests: an idle serverless instance costs the
-    // shared 5-connection cap nothing, and a warm instance reconnects in ~50ms.
-    maxIdle: 0,
-    idleTimeout: 200,
-    queueLimit: 5, // fail fast instead of queueing behind a full database account
-    acquireTimeout: 6000, // give up waiting for a slot instead of hanging the request
     multipleStatements: true,
     connectTimeout: 5000,
-    enableKeepAlive: false,
-    ssl: {
-        rejectUnauthorized: false
-    }
-});
-
-function isTransientDbError(err) {
-    return !!err && DB_TRANSIENT_CODES.indexOf(err.code) !== -1;
-}
-
-// Every query in this file goes through pool.query, and pool.query asks the pool
-// for a connection. Retrying the acquire with a short backoff means a busy host
-// slows one request down instead of failing it, and the site never goes dark.
-const DB_MAX_ATTEMPTS = 9; // about 6s of patience in total, under the 10s serverless time limit
-const rawGetConnection = db.getConnection.bind(db);
-db.getConnection = function (cb) {
-    let attempt = 1;
-    const tryOnce = () => {
-        rawGetConnection((err, connection) => {
-            if (!err) return cb(null, connection);
-            if (isTransientDbError(err) && attempt < DB_MAX_ATTEMPTS) {
-                const wait = Math.min(1000, 200 * Math.pow(1.6, attempt - 1)) + Math.floor(Math.random() * 250);
-                console.log(`[DB] ${err.code} on connect, retry ${attempt}/${DB_MAX_ATTEMPTS - 1} in ${wait}ms`);
-                attempt++;
-                setTimeout(tryOnce, wait);
-                return;
-            }
-            cb(err);
-        });
-    };
-    tryOnce();
+    ssl: { rejectUnauthorized: false }
 };
 
-// Pool connection error handling
-db.on('connection', (connection) => {
-    console.log('[Pool] New connection established');
-});
+function openConnection() {
+    return new Promise((resolve, reject) => {
+        let attempt = 1;
+        const tryOnce = () => {
+            const conn = mysql.createConnection(connectionOptions);
+            conn.connect((err) => {
+                if (!err) return resolve(conn);
+                try { conn.destroy(); } catch (e) { /* ignore */ }
+                if (isTransientDbError(err) && attempt < DB_MAX_ATTEMPTS) {
+                    const wait = Math.min(1000, 200 * Math.pow(1.6, attempt - 1)) + Math.floor(Math.random() * 250);
+                    attempt++;
+                    setTimeout(tryOnce, wait);
+                    return;
+                }
+                reject(err);
+            });
+        };
+        tryOnce();
+    });
+}
 
-db.on('release', (connection) => {
-    // console.log('[Pool] Connection released');
-});
-
-db.on('error', (err) => {
-    console.error('[Pool Error]:', err);
-    if (err.code === 'PROTOCOL_CONNECTION_LOST') {
-        console.error('[Pool Error] Connection was closed.');
-    } else if (err.code === 'ER_CON_COUNT_ERROR') {
-        console.error('[Pool Error] Too many connections.');
-    } else if (err.code === 'ECONNREFUSED') {
-        console.error('[Pool Error] Connection refused.');
+const db = {
+    on() { return db; },
+    query(sql, params, cb) {
+        if (typeof params === 'function') { cb = params; params = undefined; }
+        openConnection().then((conn) => {
+            conn.query(sql, params, (err, rows, fields) => {
+                try { conn.end(() => {}); } catch (e) { /* ignore */ }
+                if (cb) cb(err, rows, fields);
+            });
+        }).catch((err) => { if (cb) cb(err); });
+    },
+    promise() {
+        return {
+            async query(sql, params) {
+                const conn = await openConnection();
+                try { return await conn.promise().query(sql, params); }
+                finally { try { conn.end(() => {}); } catch (e) { /* ignore */ } }
+            },
+            async getConnection() {
+                const conn = await openConnection();
+                const pc = conn.promise();
+                const close = () => { try { conn.end(() => {}); } catch (e) { /* ignore */ } };
+                pc.release = close;
+                pc.end = close;
+                return pc;
+            }
+        };
     }
-});
+};
 
 // Initialize Database Tables and Indexes
 const initializeDB = async () => {
