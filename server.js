@@ -129,6 +129,7 @@ function openConnection() {
             settled = true;
             if (err) reject(err); else resolve(conn);
         };
+        const deadline = Date.now() + DB_CONNECT_TIMEOUT_MS;
         const tryOnce = () => {
             const conn = mysql.createConnection(connectionOptions);
             // A connect that never answers must not leave this promise pending for ever:
@@ -141,8 +142,10 @@ function openConnection() {
                 clearTimeout(timer);
                 if (!err) return finish(null, conn);
                 try { conn.destroy(); } catch (e) { /* ignore */ }
-                if (isTransientDbError(err) && attempt < DB_MAX_ATTEMPTS) {
+                // Retries share one budget: nine backed-off attempts must not outlive a request.
+                if (isTransientDbError(err) && attempt < DB_MAX_ATTEMPTS && Date.now() < deadline) {
                     const wait = Math.min(1000, 200 * Math.pow(1.6, attempt - 1)) + Math.floor(Math.random() * 250);
+                    if (Date.now() + wait >= deadline) return finish(err);
                     attempt++;
                     setTimeout(tryOnce, wait);
                     return;
