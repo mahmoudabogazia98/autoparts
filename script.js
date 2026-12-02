@@ -701,7 +701,7 @@ function showLoginPrompt(message) {
     const isEn = currentLang === 'en';
     const text = (message && message.trim()) ? message : (isEn ? 'Register to continue' : 'سجّل عشان تقدر تكمل');
     const link = `<a href="register.html" style="text-decoration:underline;margin-inline-start:6px;font-weight:600;">${isEn ? 'Create an account' : 'إنشاء حساب'}</a>`;
-    showToast(text + link, 'info');
+    showToast(text + ' ' + link, 'info');
 }
 window.showLoginPrompt = showLoginPrompt;
 
