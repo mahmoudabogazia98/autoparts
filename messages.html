@@ -506,8 +506,8 @@
                     try {
                         const res = await fetch(API_URL + '/messages/conversations');
                         if (res.status === 401) {
-                            // Signed out: no error block, just the normal empty state
-                            el('conversationsList').innerHTML = '<p class="muted" style="padding:16px;">' + t('No conversations yet.', 'لسه مفيش محادثات.') + '</p>';
+                            // Signed out: a clear way in instead of an empty conversation list
+                            el('conversationsList').innerHTML = guestHintHTML(t('Log in to see your conversations and agree on a part with the seller.', 'سجّل دخولك عشان تشوف محادثاتك وتتفق مع البائع على القطعة.'));
                             return;
                         }
                         if (!res.ok) throw new Error('conversations ' + res.status);
@@ -562,12 +562,19 @@
             document.addEventListener('DOMContentLoaded', () => {
                 el('conversationsTitle').textContent = t('Conversations', 'المحادثات');
                 el('threadEmpty').textContent = t('Pick a conversation to start.', 'اختار محادثة من القائمة.');
+                if (!currentUser) {
+                    // Signed-out visitor: read-only page with one clear way in
+                    el('threadEmpty').innerHTML = guestHintHTML(t('Messages and deals are for members. Log in or create an account to talk to a seller.', 'الرسايل والتعاملات للأعضاء بس. سجّل دخولك أو اعمل حساب عشان تتكلم مع البائع.'));
+                    el('threadForm').style.display = 'none';
+                }
                 el('threadInput').placeholder = t('Write a message...', 'اكتب رسالة...');
                 el('threadSend').textContent = t('Send', 'إرسال');
 
                 setupDealForm();
-                loadPendingProduct();
-                if (openUserId) loadThread();
+                if (currentUser) {
+                    loadPendingProduct();
+                    if (openUserId) loadThread();
+                }
                 loadConversations();
 
                 el('threadForm').addEventListener('submit', async (e) => {

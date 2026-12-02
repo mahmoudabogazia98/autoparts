@@ -531,8 +531,11 @@ function fetchWithTimeout(url, options = {}, ms = 10000) {
 
 // --- Session guard ---
 // The server decides who is logged in (signed cookie). If it answers that we are not
-// logged in, drop the local copy and send the visitor to the login page.
+// logged in, drop the local copy. Only pages that are private anyway (dashboard, admin,
+// analytics) send the visitor to the login page; public pages stay readable, and the
+// action the visitor tried shows its own login prompt.
 (function () {
+    const PRIVATE_PAGES = /^(dashboard|admin|analytics)\.html$/;
     const originalFetch = window.fetch.bind(window);
     window.fetch = async function (...args) {
         const response = await originalFetch(...args);
@@ -541,7 +544,8 @@ function fetchWithTimeout(url, options = {}, ms = 10000) {
                 const body = await response.clone().json();
                 if (body && body.code === 'AUTH_REQUIRED') {
                     localStorage.removeItem('currentUser');
-                    if (!/login\.html|register\.html/.test(window.location.pathname)) {
+                    const page = window.location.pathname.split('/').pop() || 'index.html';
+                    if (PRIVATE_PAGES.test(page)) {
                         window.location.replace('login.html');
                     }
                 }
