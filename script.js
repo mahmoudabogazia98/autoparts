@@ -222,7 +222,7 @@ const translations = {
         footer_support: "Help & Support",
         how_it_works_badge: "Process",
         how_it_works_title: "How AutoParts Hub Works",
-        post_request_subtitle: "Describe the part you need and let sellers come to you.",
+        post_request_subtitle: "Describe the part you need and let anyone who has it contact you.",
         show_less: "Show less",
         step_1_title: "Search Part",
         step_1_desc: "Browse our catalog of verified spare parts with smart filters.",
@@ -368,7 +368,7 @@ const translations = {
         no_requests: "لم تقم بنشر أي طلبات لقطع غيار بعد.",
         requests_title: "طلبات قطع الغيار",
         requests_badge: "طلبات العملاء",
-        requests_subtitle: "مش لاقي قطعة غيار؟ اطلبها هنا وأصحاب المحلات هيتواصلوا معاك.",
+        requests_subtitle: "مش لاقي قطعة غيار؟ اطلبها هنا وأي حد عنده القطعة هيتواصل معاك.",
         post_request_btn: "إضافة طلب جديد",
         post_request_title: "إيه القطعة اللي محتاجها؟",
         part_details: "التفاصيل والمواصفات",
@@ -464,7 +464,7 @@ const translations = {
         footer_support: "المساعدة والدعم",
         how_it_works_badge: "الخطوات",
         how_it_works_title: "مركز قطع الغيار بيشتغل إزاي",
-        post_request_subtitle: "اكتب القطعة اللي محتاجها وسيب البائعين يوصلولك.",
+        post_request_subtitle: "اكتب القطعة اللي محتاجها وأي حد عنده القطعة هيتواصل معاك.",
         show_less: "اعرض أقل",
         step_1_title: "دوّر على القطعة",
         step_1_desc: "اتفرج على كتالوج قطع الغيار الموثّقة واستخدم الفلاتر الذكية.",
@@ -1115,12 +1115,12 @@ window.openProductDetail = openProductDetail;
 function roleNoteFor(kind) {
     if (String(kind).indexOf('individual') === 0) {
         return currentLang === 'en'
-            ? 'Your account is an individual, so listing parts on the home page is for shop accounts. You can post a part request instead and sellers will reply to you.'
-            : '\u062d\u0633\u0627\u0628\u0643 \u0645\u0633\u062c\u0644 \u0643\u0641\u0631\u062f\u060c \u0641\u0631\u0641\u0639 \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0641\u064a \u0627\u0644\u0647\u0648\u0645 \u0645\u062a\u0627\u062d \u0644\u062d\u0633\u0627\u0628\u0627\u062a \u0627\u0644\u0645\u062d\u0644\u0627\u062a \u0628\u0633. \u062a\u0642\u062f\u0631 \u062a\u0646\u0634\u0631 \u0637\u0644\u0628 \u0642\u0637\u0639\u0629 \u0648\u0627\u0644\u0628\u0627\u0626\u0639\u064a\u0646 \u0647\u064a\u0631\u062f\u0648\u0627 \u0639\u0644\u064a\u0643.';
+            ? 'Your account is an individual, so listing parts on the home page is for shop accounts. You can post a part request instead, and anyone who has the part can contact you.'
+            : '\u062d\u0633\u0627\u0628\u0643 \u0645\u0633\u062c\u0644 \u0643\u0641\u0631\u062f\u060c \u0641\u0631\u0641\u0639 \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0641\u064a \u0627\u0644\u0647\u0648\u0645 \u0645\u062a\u0627\u062d \u0644\u062d\u0633\u0627\u0628\u0627\u062a \u0627\u0644\u0645\u062d\u0644\u0627\u062a \u0628\u0633. \u062a\u0642\u062f\u0631 \u062a\u0646\u0634\u0631 \u0637\u0644\u0628 \u0642\u0637\u0639\u0629 \u0648\u0623\u064a \u062d\u062f \u0639\u0646\u062f\u0647 \u0627\u0644\u0642\u0637\u0639\u0629 \u0647\u064a\u062a\u0648\u0627\u0635\u0644 \u0645\u0639\u0627\u0643.';
     }
     return currentLang === 'en'
-        ? 'Your account is a shop, so posting part requests is for individual accounts. Add your listings and answer the customer requests instead.'
-        : '\u062d\u0633\u0627\u0628\u0643 \u0645\u0633\u062c\u0644 \u0643\u0645\u062d\u0644\u060c \u0641\u0646\u0634\u0631 \u0627\u0644\u0637\u0644\u0628\u0627\u062a \u0645\u062a\u0627\u062d \u0644\u062d\u0633\u0627\u0628\u0627\u062a \u0627\u0644\u0623\u0641\u0631\u0627\u062f \u0628\u0633. \u0646\u0632\u0644 \u0645\u0646\u062a\u062c\u0627\u062a\u0643 \u0648\u0627\u0633\u062a\u0642\u0628\u0644 \u0637\u0644\u0628\u0627\u062a \u0627\u0644\u0639\u0645\u0644\u0627\u0621.';
+        ? 'Your account is a shop, so posting part requests is for individual accounts. Add your listings and contact the people who posted requests instead.'
+        : '\u062d\u0633\u0627\u0628\u0643 \u0645\u0633\u062c\u0644 \u0643\u0645\u062d\u0644\u060c \u0641\u0646\u0634\u0631 \u0627\u0644\u0637\u0644\u0628\u0627\u062a \u0645\u062a\u0627\u062d \u0644\u062d\u0633\u0627\u0628\u0627\u062a \u0627\u0644\u0623\u0641\u0631\u0627\u062f \u0628\u0633. \u0646\u0632\u0644 \u0645\u0646\u062a\u062c\u0627\u062a\u0643 \u0648\u062a\u0648\u0627\u0635\u0644 \u0645\u0639 \u0623\u0635\u062d\u0627\u0628 \u0627\u0644\u0637\u0644\u0628\u0627\u062a.';
 }
 
 function roleNoteAnchor(kind) {
