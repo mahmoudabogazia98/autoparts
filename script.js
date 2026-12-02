@@ -1530,6 +1530,7 @@ async function renderDashboard() {
                     <div class="fav-item-info" style="flex:1; margin:0 15px;">
                         <h4 style="margin:0;">${sanitizeHTML(name)}</h4>
                         <p style="color:var(--accent-orange); font-weight:600; margin:5px 0;">${formatPrice(p.price)}</p>
+                        ${p.status === 'hidden' ? `<span class="hidden-badge" style="font-size:0.7rem; color:var(--text-muted); display:block;">${currentLang === 'ar' ? '(مخفي من الموقع)' : '(Hidden from site)'}</span>` : ''}
                     </div>
                     <div class="dashboard-actions" style="display:flex; flex-direction:column; gap:8px;">
                         <button class="btn btn-primary btn-sm" onclick="openEditModal(${p.id})">${currentLang === 'ar' ? 'تعديل البيانات' : 'Edit Details'}</button>

@@ -236,10 +236,21 @@ const initializeDB = async () => {
                 details TEXT,
                 phone VARCHAR(50),
                 image LONGTEXT NOT NULL,
+                status VARCHAR(20) DEFAULT 'visible',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             )
         `);
+
+        // Migration: soft-hide flag for requests (lets us hide a row without deleting it)
+        try {
+            await connection.query("ALTER TABLE requests ADD COLUMN status VARCHAR(20) DEFAULT 'visible'");
+            console.log('[Migration] Added requests.status column');
+        } catch (e) {
+            if (e.code !== 'ER_DUP_FIELDNAME' && e.code !== 'ER_DUP_COLUMN_NAME') {
+                console.log('[Migration] requests.status:', e.message);
+            }
+        }
 
         // --- Data Cleanup: Delete items without images ---
         console.log('[Database Cleanup] Deleting products and requests without images...');
@@ -749,7 +760,7 @@ app.put('/api/products/:id', async (req, res) => {
 // --- Requests Endpoints ---
 
 app.get('/api/requests', (req, res) => {
-    const query = 'SELECT requests.*, users.full_name as requester_name FROM requests LEFT JOIN users ON requests.user_id = users.id ORDER BY requests.created_at DESC';
+    const query = "SELECT requests.*, users.full_name as requester_name FROM requests LEFT JOIN users ON requests.user_id = users.id WHERE (requests.status IS NULL OR requests.status <> 'hidden') ORDER BY requests.created_at DESC";
     db.query(query, (err, results) => {
         if (err) {
             console.error('Error fetching requests:', err);
