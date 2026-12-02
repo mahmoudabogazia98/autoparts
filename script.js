@@ -695,85 +695,16 @@ function showToast(message, type = 'success') {
 // --- Guest prompt ---
 // A signed-out visitor who tries something that needs an account gets one clear Arabic
 // prompt with login/register buttons, instead of a silent redirect or a dead end.
-function guestHintHTML(message) {
-    const isEn = currentLang === 'en';
-    const text = message || (isEn ? 'You need an account for this.' : 'لازم يكون عندك حساب عشان تعمل ده.');
-    return `
-        <div class="guest-login-hint">
-            <p>${text}</p>
-            <div class="hint-actions">
-                <a href="login.html" class="btn btn-primary">${isEn ? 'Log in' : 'تسجيل الدخول'}</a>
-                <a href="register.html" class="btn btn-outline">${isEn ? 'Create an account' : 'إنشاء حساب جديد'}</a>
-            </div>
-        </div>`;
-}
-
+// Signed-out visitors browse freely. When they tap something that needs an account,
+// one short toast points them at registration. No blocking modal, no boxes in the page.
 function showLoginPrompt(message) {
     const isEn = currentLang === 'en';
-    let modal = document.getElementById('loginPromptModal');
-    if (!modal) {
-        modal = document.createElement('div');
-        modal.id = 'loginPromptModal';
-        modal.className = 'modal';
-        modal.innerHTML = `
-            <div class="modal-content" style="max-width:420px;text-align:center;">
-                <span class="close-modal" id="loginPromptClose">&times;</span>
-                <div style="font-size:2rem;color:var(--primary-color);margin-bottom:10px;"><i class="fas fa-user-lock"></i></div>
-                <h2 id="loginPromptTitle" style="margin-bottom:8px;"></h2>
-                <p id="loginPromptText" style="color:var(--secondary-color);margin-bottom:18px;line-height:1.9;"></p>
-                <a href="login.html" class="btn btn-primary btn-block" id="loginPromptLogin"></a>
-                <a href="register.html" class="btn btn-outline btn-block" style="margin-top:10px;" id="loginPromptRegister"></a>
-            </div>`;
-        document.body.appendChild(modal);
-        const close = () => { modal.style.display = 'none'; };
-        modal.querySelector('#loginPromptClose').addEventListener('click', close);
-        modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
-    }
-    modal.querySelector('#loginPromptTitle').textContent = isEn ? 'Log in first' : 'سجّل دخولك الأول';
-    modal.querySelector('#loginPromptText').textContent = message || (isEn ? 'You need an account for this.' : 'لازم يكون عندك حساب عشان تعمل ده.');
-    modal.querySelector('#loginPromptLogin').textContent = isEn ? 'Log in' : 'تسجيل الدخول';
-    modal.querySelector('#loginPromptRegister').textContent = isEn ? 'Create an account' : 'إنشاء حساب جديد';
-    modal.style.display = 'block';
+    const text = (message && message.trim()) ? message : (isEn ? 'Register to continue' : 'سجّل عشان تقدر تكمل');
+    const link = `<a href="register.html" style="text-decoration:underline;margin-inline-start:6px;font-weight:600;">${isEn ? 'Create an account' : 'إنشاء حساب'}</a>`;
+    showToast(text + link, 'info');
 }
 window.showLoginPrompt = showLoginPrompt;
-window.guestHintHTML = guestHintHTML;
 
-// --- Guest reminder ---
-// A visitor browses freely. After ten minutes of browsing we show one gentle,
-// dismissible reminder to register; it never comes back in the same session.
-function showGuestReminder() {
-    if (currentUser) return;
-    if (document.getElementById('guestReminder')) return;
-    const isEn = currentLang === 'en';
-    const bar = document.createElement('div');
-    bar.id = 'guestReminder';
-    bar.className = 'guest-reminder';
-    bar.innerHTML = `
-        <div class="guest-reminder-text">
-            <i class="fas fa-hand-sparkles"></i>
-            <span>${isEn
-                ? 'Enjoying the site? Create a free account to contact sellers and save the parts you like.'
-                : 'عاجبك الموقع؟ اعمل حساب مجاني عشان تتواصل مع البائعين وتحفظ القطع اللي تعجبك.'}</span>
-        </div>
-        <div class="guest-reminder-actions">
-            <a href="register.html" class="btn btn-primary">${isEn ? 'Create an account' : 'إنشاء حساب'}</a>
-            <a href="login.html" class="btn btn-outline">${isEn ? 'Log in' : 'تسجيل الدخول'}</a>
-            <button type="button" class="guest-reminder-close" aria-label="close">&times;</button>
-        </div>`;
-    document.body.appendChild(bar);
-    const remember = () => { try { sessionStorage.setItem('guestReminderSeen', '1'); } catch (e) { /* storage blocked */ } };
-    bar.querySelector('.guest-reminder-close').addEventListener('click', () => { bar.remove(); remember(); });
-    remember();
-}
-window.showGuestReminder = showGuestReminder;
-
-function setupGuestReminder() {
-    if (currentUser) return;
-    try {
-        if (sessionStorage.getItem('guestReminderSeen')) return;
-    } catch (e) { /* storage blocked: still show it once per page */ }
-    setTimeout(showGuestReminder, 10 * 60 * 1000);
-}
 
 // --- Initialization ---
 // --- Limit Logic ---
@@ -932,22 +863,15 @@ function openProductDetail(id) {
     const actionsBox = document.getElementById('detailActions');
     const isSold = p.status === 'sold';
     
-    // Signed-out visitors see the listing read-only: the report button becomes a login prompt
-    const reportBlock = currentUser
-        ? `<button class="btn btn-outline btn-block" style="margin-top:8px;" onclick="reportTarget('listing', ${p.id})">
-            <i class="fas fa-flag"></i> ${currentLang === 'en' ? 'Report this listing' : 'بلّغ عن الإعلان'}
-        </button>`
-        : `<div style="margin-top:8px;">${guestHintHTML(currentLang === 'en'
-            ? 'Reporting is for members only. Log in to report this listing.'
-            : 'الإبلاغ متاح للأعضاء بس. سجّل دخولك عشان تبلّغ عن الإعلان.')}</div>`;
-
     actionsBox.innerHTML = `
         <button class="btn btn-primary btn-buy btn-block ${isSold ? 'btn-disabled' : ''}" 
             onclick="${isSold ? '' : `handleProductBuy(${p.id})`}" 
             ${isSold ? 'disabled' : ''}>
             <i class="fas fa-comments"></i> ${isSold ? (currentLang === 'en' ? 'SOLD OUT' : 'تم البيع') : translations[currentLang].btn_buy}
         </button>
-        ${reportBlock}
+        <button class="btn btn-outline btn-block" style="margin-top:8px;" onclick="reportTarget('listing', ${p.id})">
+            <i class="fas fa-flag"></i> ${currentLang === 'en' ? 'Report this listing' : 'بلّغ عن الإعلان'}
+        </button>
     `;
 
     modal.style.display = 'block';
@@ -970,9 +894,7 @@ function setupDetailListeners() {
 // Signed-out visitors cannot report at all - the server rejects them too (401).
 async function reportTarget(targetType, targetId) {
     if (!currentUser) {
-        showLoginPrompt(currentLang === 'en'
-            ? 'Reporting is for members only. Log in or create an account to report.'
-            : 'الإبلاغ متاح للأعضاء بس. سجّل دخولك أو اعمل حساب عشان تبلّغ.');
+        showLoginPrompt();
         return;
     }
     const ask = currentLang === 'en'
@@ -2857,9 +2779,7 @@ function buyOnWhatsApp(phone, productName) {
 
 function handleProductBuy(productId) {
     if (!currentUser) {
-        showLoginPrompt(currentLang === 'en'
-            ? 'Log in to message the seller and agree on the part.'
-            : 'سجّل دخولك عشان تقدر تتواصل مع البائع وتتفق معاه على القطعة.');
+        showLoginPrompt();
         return;
     }
     const p = (typeof products !== 'undefined' ? products : []).find(x => Number(x.id) === Number(productId))
@@ -2932,9 +2852,7 @@ async function syncFavoritesWithDB() {
 
 async function toggleFavorite(id) {
     if (!currentUser) {
-        showLoginPrompt(currentLang === 'en'
-            ? 'Log in to save parts to your favorites and come back to them later.'
-            : 'سجّل دخولك عشان تضيف قطع للمفضلة وترجع لها بعدين.');
+        showLoginPrompt();
         return;
     }
 
@@ -4043,6 +3961,5 @@ function initUploadLogic() {
 // Ensure init runs on DOMContentLoaded
 document.addEventListener('DOMContentLoaded', () => {
     console.log('--- DOMContentLoaded ---');
-    setupGuestReminder();
     init().catch(err => console.error('Init Error:', err));
 });

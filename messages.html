@@ -563,8 +563,7 @@
                 el('conversationsTitle').textContent = t('Conversations', 'المحادثات');
                 el('threadEmpty').textContent = t('Pick a conversation to start.', 'اختار محادثة من القائمة.');
                 if (!currentUser) {
-                    // Signed-out visitor: read-only page with one clear way in
-                    el('threadEmpty').innerHTML = guestHintHTML(t('Messages and deals are for members. Log in or create an account to talk to a seller.', 'الرسايل والتعاملات للأعضاء بس. سجّل دخولك أو اعمل حساب عشان تتكلم مع البائع.'));
+                    // Signed-out visitor: the page stays clean, the composer is simply not shown
                     el('threadForm').style.display = 'none';
                 }
                 el('threadInput').placeholder = t('Write a message...', 'اكتب رسالة...');

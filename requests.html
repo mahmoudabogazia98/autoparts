@@ -252,9 +252,7 @@
 
             openBtn.onclick = () => {
                 if (!currentUser) {
-                    showLoginPrompt(currentLang === 'en'
-                        ? 'Log in or create an account to post a request for the part you need.'
-                        : 'سجّل دخولك أو اعمل حساب عشان تنشر طلب لقطعة محتاجها.');
+                    showLoginPrompt();
                     return;
                 }
                 reqModal.style.display = 'block';
@@ -332,9 +330,7 @@
 
             function openRequestChat(userId, partName) {
                 if (!currentUser) {
-                    showLoginPrompt(currentLang === 'en'
-                        ? 'Log in or create an account to message this buyer.'
-                        : 'سجّل دخولك أو اعمل حساب عشان تراسل المشتري ده.');
+                    showLoginPrompt();
                     return;
                 }
                 const draft = currentLang === 'ar'
