@@ -5261,3 +5261,24 @@ a.seller-info:hover .seller-avatar {
     opacity: 0.7;
     margin: 6px 0 0;
 }
+
+/* One line-icon set: inline SVG, inherits colour and size from the text around it */
+.icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1em;
+    height: 1em;
+    line-height: 1;
+    font-style: normal;
+}
+.icon svg {
+    width: 1em;
+    height: 1em;
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
