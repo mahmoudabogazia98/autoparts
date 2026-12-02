@@ -249,15 +249,15 @@
                 <!-- Verification request: the badge is granted by the owner after review -->
                 <div id="verificationSection" style="display: none;">
                     <h2 style="margin-bottom:8px;">توثيق البائع</h2>
-                    <p class="section-desc" style="margin-bottom:18px;">لو عندك محل أو ورشة، ابعت صورة لافتة المحل ورقم أرضي أو رقم المحل، والمالك هيراجع الطلب ويفعّل علامة التوثيق على بروفايلك.</p>
+                    <p class="section-desc" id="verifIntro" style="margin-bottom:18px;">لو عندك محل أو ورشة، ابعت صورة لافتة المحل ورقم أرضي أو رقم المحل، والمالك هيراجع الطلب ويفعّل علامة التوثيق على بروفايلك.</p>
                     <div id="verificationStatus" class="profile-error" style="display:none;"></div>
                     <form id="verificationForm" class="profile-edit-grid">
                         <div class="form-group">
-                            <label for="verifShopName">اسم المحل</label>
+                            <label for="verifShopName" id="verifNameLabel">اسم المحل</label>
                             <input type="text" id="verifShopName" required placeholder="مثال: مركز النجار لقطع الغيار">
                         </div>
                         <div class="form-group">
-                            <label for="verifShopPhone">رقم تليفون المحل (أرضي أو موبايل المحل)</label>
+                            <label for="verifShopPhone" id="verifPhoneLabel">رقم تليفون المحل (أرضي أو موبايل المحل)</label>
                             <input type="tel" id="verifShopPhone" required placeholder="مثال: 0403333333">
                         </div>
                         <div class="form-group">
@@ -265,7 +265,7 @@
                             <input type="text" id="verifLocation" placeholder="مثال: طنطا، الغربية">
                         </div>
                         <div class="form-group">
-                            <label for="verifSignInput">صورة لافتة المحل</label>
+                            <label for="verifSignInput" id="verifSignLabel">صورة لافتة المحل</label>
                             <input type="file" id="verifSignInput" accept="image/*" required>
                             <div id="verifSignPreview" class="image-preview-box-elegant" style="margin-top:10px;"></div>
                         </div>
@@ -559,7 +559,7 @@
 
             form.addEventListener('submit', async function (e) {
                 e.preventDefault();
-                if (!signData) { showStatus('لازم ترفع صورة لافتة المحل.', false); return; }
+                if (!signData) { const lbl = document.getElementById('verifSignLabel'); showStatus('لازم ترفع ' + ((lbl && lbl.textContent) || 'الصورة') + '.', false); return; }
                 const btn = document.getElementById('verifSubmitBtn');
                 btn.disabled = true;
                 try {

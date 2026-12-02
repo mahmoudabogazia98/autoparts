@@ -2319,7 +2319,15 @@ app.post('/api/verification-request', requireAuth, (req, res) => {
         return res.status(400).json({ error: 'Shop name, a photo of the shop sign and a shop phone are required' });
     }
     if (signImage.length < 100 || !/^data:image\//.test(signImage)) {
-        return res.status(400).json({ error: 'The shop sign photo could not be read. Please upload a JPG or PNG image.' });
+        return res.status(400).json({ error: 'The photo could not be read. Please upload a JPG or PNG image.' });
+    }
+    if (signImage.length > MAX_IMAGE_CHARS) {
+        return res.status(413).json({
+            error: 'Image too large',
+            code: 'IMAGE_TOO_LARGE',
+            message_ar: 'الصورة كبيرة أوي. اختار صورة أصغر (أقل من 300 كيلوبايت) وجرب تاني.',
+            message_en: 'That photo is too large. Please choose one under 300 KB and try again.'
+        });
     }
 
     db.query("SELECT id FROM verification_requests WHERE user_id = ? AND status = 'pending' LIMIT 1", [req.userId], (err, pending) => {

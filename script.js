@@ -798,6 +798,31 @@ function roleNoteAnchor(kind) {
     return document.getElementById('openRequestModal');
 }
 
+// The verification section asks a shop for a shop sign and an individual for an ID card
+function applyVerificationCopy() {
+    const intro = document.getElementById('verifIntro');
+    if (!intro) return;
+    const isShop = !!(currentUser && currentUser.account_type === 'shop');
+    const nameLabel = document.getElementById('verifNameLabel');
+    const phoneLabel = document.getElementById('verifPhoneLabel');
+    const signLabel = document.getElementById('verifSignLabel');
+    const nameInput = document.getElementById('verifShopName');
+    if (isShop) {
+        intro.textContent = 'لو عندك محل أو ورشة، ابعت صورة لافتة المحل ورقم أرضي أو رقم المحل، والمالك هيراجع الطلب ويفعّل علامة التوثيق على بروفايلك.';
+        if (nameLabel) nameLabel.textContent = 'اسم المحل';
+        if (phoneLabel) phoneLabel.textContent = 'رقم تليفون المحل (أرضي أو موبايل المحل)';
+        if (signLabel) signLabel.textContent = 'صورة لافتة المحل';
+        if (nameInput) nameInput.placeholder = 'مثال: مركز النجار لقطع الغيار';
+    } else {
+        intro.textContent = 'لو حسابك فردي، ابعت صورة بطاقة الرقم القومي (وش البطاقة اللي فيه صورتك) ورقم تليفونك، والمالك هيراجع الطلب ويفعّل علامة التوثيق على بروفايلك.';
+        if (nameLabel) nameLabel.textContent = 'الاسم بالكامل (زي ما هو مكتوب في البطاقة)';
+        if (phoneLabel) phoneLabel.textContent = 'رقم تليفونك';
+        if (signLabel) signLabel.textContent = 'صورة بطاقة الرقم القومي (وش)';
+        if (nameInput) nameInput.placeholder = 'مثال: محمود محمد أحمد';
+    }
+}
+window.applyVerificationCopy = applyVerificationCopy;
+
 function applyRoleUi() {
     const path = window.location.pathname;
     const file = path.substring(path.lastIndexOf('/') + 1) || 'index.html';
@@ -827,6 +852,8 @@ function applyRoleUi() {
         const el = document.getElementById(id);
         if (el) el.style.display = visible ? '' : 'none';
     };
+
+    if (file === 'dashboard.html') applyVerificationCopy();
 
     // Home page: listings are for shops. An individual gets the mirror note, a shop sees nothing.
     if (file === 'index.html') {
