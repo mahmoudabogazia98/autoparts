@@ -963,6 +963,11 @@ function fixGlobalDOM() {
             
             /* Chatbot Styles */
             .chatbot-container { position: fixed; bottom: 20px; right: 20px; z-index: 9999; font-family: 'Cairo', sans-serif; }
+            @media (max-width: 480px) {
+                .chatbot-container { bottom: 14px; right: 14px; }
+                .messages-page .chatbot-container { bottom: 96px; }
+                .chatbot-toggle { width: 46px; height: 46px; font-size: 1.15rem; }
+            }
             .chatbot-toggle {
                 width: 60px; height: 60px; border-radius: 50%; background: linear-gradient(135deg, var(--primary-color), var(--accent-orange));
                 color: white; border: none; font-size: 1.8rem; cursor: pointer;
