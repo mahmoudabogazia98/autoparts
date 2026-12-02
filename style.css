@@ -5176,3 +5176,30 @@ a.seller-info:hover .seller-avatar {
 @media (max-width: 640px) {
     .notif-panel { position: fixed; top: 62px; inset-inline: 10px; width: auto; max-width: none; }
 }
+
+/* Phones: the hero is one wide picture with the headline baked into it, so "cover" cut the
+   words off both sides. Show the whole picture instead of cropping it, and give the brand
+   room by dropping it from the header row below 420px (the home icon still gets you home). */
+@media (max-width: 768px) {
+    .hero-premium {
+        height: auto;
+        min-height: 0;
+        aspect-ratio: 3 / 2;
+    }
+    .hero-premium .carousel,
+    .hero-premium .carousel-inner,
+    .hero-premium .carousel-item {
+        height: 100%;
+    }
+    .hero-premium .hero-slide {
+        height: 100%;
+        min-height: 0;
+        background-size: contain;
+    }
+}
+
+@media (max-width: 420px) {
+    .navbar .container.navbar-grid { gap: 4px; }
+    .nav-brand { display: none !important; }
+    .nav-actions { flex: 1 1 100% !important; justify-content: space-between !important; }
+}
