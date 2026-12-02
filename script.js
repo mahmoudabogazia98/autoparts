@@ -437,6 +437,24 @@ const API_URL = (window.location.hostname === 'localhost' || window.location.hos
 
 console.log(`[System] API base set to: ${API_URL} (Origin: ${window.location.origin})`);
 
+// A request that never answers must not freeze the page: give it a deadline.
+function withTimeout(promise, ms, label) {
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`${label || 'request'} timed out after ${ms}ms`)), ms);
+        Promise.resolve(promise).then(
+            (value) => { clearTimeout(timer); resolve(value); },
+            (err) => { clearTimeout(timer); reject(err); }
+        );
+    });
+}
+
+// fetch() with a deadline, so a stalled endpoint fails instead of hanging the page
+function fetchWithTimeout(url, options = {}, ms = 10000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
 // --- Session guard ---
 // The server decides who is logged in (signed cookie). If it answers that we are not
 // logged in, drop the local copy and send the visitor to the login page.
@@ -937,11 +955,25 @@ async function init() {
     // Paint the header from the saved user first, so a slow check never shows a guest navbar
     if (currentUser && currentUser.id) updateAuthUI();
 
+    // Set the page up before any network call. A slow or stuck endpoint used to leave the
+    // language switch, the theme toggle and the dashboard tabs without their click handlers.
+    updateTradingIndicator();
+    fixDashboardDOM(); // Inject missing Favorites Modal to Dashboard
+    fixGlobalDOM();    // Inject Loading Spinner and Mobile Auth container
+    updateTheme();
+    updateLanguage();
+    updateAuthUI();
+    setupEventListeners();
+    setupDetailListeners();
+    initUploadLogic();
+    initChatbot();      // Initialize the chatbot
+    initScrollReveal(); // Initialize scroll reveal animations
+
     // A saved user in this browser is not a login, but only a clear "no session" answer from
     // the server may sign someone out. A slow or failed check leaves the current UI alone.
     if (currentUser && currentUser.id) {
         const askSession = async () => {
-            const res = await fetch(`${API_URL}/session`, { credentials: 'same-origin' });
+            const res = await fetchWithTimeout(`${API_URL}/session`, { credentials: 'same-origin' }, 8000);
             if (res.status === 401) return { signedOut: true };
             if (!res.ok) throw new Error('session check failed with status ' + res.status);
             const data = await res.json();
@@ -981,44 +1013,34 @@ async function init() {
         }
     }
 
-    // Check if we need to sync user data from server (to fix missing fields like address)
+    // Check if we need to sync user data from server (to fix missing fields like address).
+    // Bounded and not awaited: this endpoint was the one that used to freeze init().
     if (currentUser && currentUser.id) {
-        try {
-            const response = await fetch(`${API_URL}/users/me/${currentUser.id}`);
-            if (response.ok) {
-                const updatedUser = await response.json();
-                currentUser = { ...currentUser, ...updatedUser };
-                localStorage.setItem('currentUser', JSON.stringify(currentUser));
-                console.log('✅ User data synced from server');
-                updateAuthUI(); // Update UI with latest sales count
+        const syncUser = async () => {
+            try {
+                const response = await fetchWithTimeout(`${API_URL}/users/me/${currentUser.id}`, {}, 10000);
+                if (response.ok) {
+                    const updatedUser = await response.json();
+                    currentUser = { ...currentUser, ...updatedUser };
+                    localStorage.setItem('currentUser', JSON.stringify(currentUser));
+                    console.log('✅ User data synced from server');
+                    updateAuthUI(); // Update UI with latest sales count
+                }
+            } catch (err) {
+                console.warn('⚠️ Could not sync user data:', err.message);
             }
-        } catch (err) {
-            console.warn('⚠️ Could not sync user data:', err);
-        }
+        };
+        syncUser();
     }
 
-    // Load initial trading data
-    updateTradingIndicator();
-
-    fixDashboardDOM(); // Inject missing Favorites Modal to Dashboard
-    fixGlobalDOM();    // Inject Loading Spinner and Mobile Auth container
-    updateTheme();
-    updateLanguage();
-    updateAuthUI();
-    setupEventListeners();
-    setupDetailListeners();
-    initUploadLogic();
-    initChatbot();      // Initialize the chatbot
-    initScrollReveal(); // Initialize scroll reveal animations
-    
-    // SYNC LIMITS: First thing if logged in
+    // SYNC LIMITS: First thing if logged in (never blocks the page setup below)
     if (currentUser) {
-        await syncUserLimit();
-        await syncFavoritesWithDB();
+        try { await withTimeout(syncUserLimit(), 12000, 'syncUserLimit'); } catch (err) { console.warn('⚠️ User limit sync skipped:', err.message); }
+        try { await withTimeout(syncFavoritesWithDB(), 12000, 'syncFavorites'); } catch (err) { console.warn('⚠️ Favorites sync skipped:', err.message); }
     }
-    
+
     // Fetch products (this also implicitly checks server connection)
-    await fetchProducts(); 
+    try { await withTimeout(fetchProducts(), 15000, 'fetchProducts'); } catch (err) { console.warn('⚠️ Products load skipped:', err.message); }
     updateFavoritesUI();
 }
 
