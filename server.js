@@ -88,11 +88,11 @@ const dbConfig = {
     database: process.env.DB_NAME || 'autoparts_final_db'
 };
 
-// The database host allows only 5 connections for the whole account, and every
-// serverless instance runs its own pool. So: a tiny per-instance pool, idle
-// connections released quickly so a warm instance never sits on a slot another
-// instance needs, and a bounded queue so a stuck request fails instead of
-// hanging forever.
+// The database host allows only 5 connections for the whole account (max_user_connections),
+// every serverless instance runs its own pool, and a fresh TLS connect to the add-on costs
+// about a full second. Connecting per query cannot work under concurrency: ten visitors
+// became four slow waves and the last ones timed out. So: one warm connection per instance,
+// reused by every query, recycled while idle, and discarded and replaced the moment it errors.
 const DB_TRANSIENT_CODES = [
     'ER_USER_LIMIT_REACHED',   // the host's max_user_connections is used up
     'ER_CON_COUNT_ERROR',      // too many connections
@@ -100,27 +100,61 @@ const DB_TRANSIENT_CODES = [
     'ECONNRESET',
     'ECONNREFUSED',
     'ETIMEDOUT',
-    'EPIPE'
+    'EPIPE',
+    'PROTOCOL_SEQUENCE_TIMEOUT',
+    'POOL_CLOSED'
 ];
+
+function isTransientDbError(err) {
+    if (!err) return false;
+    if (err.code === 'QUERY_TIMEOUT' || err.code === 'DB_BUSY' || err.code === 'CONN_TIMEOUT') return true;
+    return DB_TRANSIENT_CODES.indexOf(String(err.code || '')) !== -1;
+}
 
 // One photo may store at most this many base64 characters (~300 KB of image data).
 const MAX_IMAGE_CHARS = 300 * 1024;
 
-// Every query opens its own connection and closes it when the query finishes, so an
-// instance never sits on a slot of the 5-connection host between requests.
-const DB_MAX_ATTEMPTS = 3; // a refused connection is retried briefly, never nine times
-// No single query may outlive a request: a hung one used to wedge the whole instance.
-const DB_CONNECT_TIMEOUT_MS = 4000;
-const DB_QUERY_TIMEOUT_MS = 6000;
-// The add-on allows only 5 connections in total (max_user_connections = 5), so one instance
-// must never open a burst of them. Three at a time, the rest wait their turn in-process.
-const DB_MAX_CONCURRENT = 3;
-const DB_REQUEST_TIMEOUT_MS = 8000;
+const DB_POOL_SIZE = Math.max(1, Number(process.env.DB_POOL_SIZE || 1));
+const DB_MAX_CONCURRENT = Math.max(1, Number(process.env.DB_MAX_CONCURRENT || 3));
+const DB_QUEUE_WAIT_MS = 4000;      // how long a request may wait for a slot before failing fast
+const DB_QUERY_TIMEOUT_MS = 6000;   // no single query may outlive a request
+const DB_CONNECT_TIMEOUT_MS = 5000;
+const DB_MAX_ATTEMPTS = 3;          // a dropped connection is retried twice, never nine times
+
+const pool = mysql.createPool({
+    ...dbConfig,
+    connectionLimit: DB_POOL_SIZE,
+    waitForConnections: true,
+    queueLimit: 0,
+    connectTimeout: DB_CONNECT_TIMEOUT_MS,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
+    // Recycle idle sockets well below the add-on's wait_timeout of 300s, so we never hand out
+    // a connection the server has already closed.
+    idleTimeout: 30000,
+    maxIdle: DB_POOL_SIZE,
+    multipleStatements: true,
+    ssl: { rejectUnauthorized: false }
+});
+const poolp = pool.promise();
+
+// In-process gate: a burst waits its turn instead of piling onto the one connection.
 let dbActive = 0;
 const dbWaiters = [];
-function acquireDbSlot() {
-    return new Promise((resolve) => {
-        const grant = () => {
+function acquireDbSlot(waitMs) {
+    return new Promise((resolve, reject) => {
+        let settled = false;
+        const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            const i = dbWaiters.indexOf(grant);
+            if (i >= 0) dbWaiters.splice(i, 1);
+            reject(Object.assign(new Error('Database busy'), { code: 'DB_BUSY' }));
+        }, waitMs || DB_QUEUE_WAIT_MS);
+        function grant() {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
             dbActive++;
             let released = false;
             resolve(() => {
@@ -130,111 +164,113 @@ function acquireDbSlot() {
                 const next = dbWaiters.shift();
                 if (next) next();
             });
-        };
+        }
         if (dbActive < DB_MAX_CONCURRENT) grant(); else dbWaiters.push(grant);
     });
 }
 
-const connectionOptions = {
-    ...dbConfig,
-    multipleStatements: true,
-    connectTimeout: 5000,
-    ssl: { rejectUnauthorized: false }
-};
-
-function openConnection() {
-    return new Promise((resolve, reject) => {
-        let attempt = 1;
-        let settled = false;
-        const finish = (err, conn) => {
-            if (settled) return;
-            settled = true;
-            if (err) reject(err); else resolve(conn);
-        };
-        const deadline = Date.now() + DB_CONNECT_TIMEOUT_MS;
-        const tryOnce = () => {
-            const conn = mysql.createConnection(connectionOptions);
-            // A connect that never answers must not leave this promise pending for ever:
-            // every caller would then wait on it and the endpoint would hang.
-            const timer = setTimeout(() => {
-                try { conn.destroy(); } catch (e) { /* ignore */ }
-                finish(Object.assign(new Error('Database connection timed out'), { code: 'CONN_TIMEOUT' }));
-            }, DB_CONNECT_TIMEOUT_MS);
-            conn.connect((err) => {
-                clearTimeout(timer);
-                if (!err) return finish(null, conn);
-                try { conn.destroy(); } catch (e) { /* ignore */ }
-                // Retries share one budget: nine backed-off attempts must not outlive a request.
-                if (isTransientDbError(err) && attempt < DB_MAX_ATTEMPTS && Date.now() < deadline) {
-                    const wait = Math.min(1000, 200 * Math.pow(1.6, attempt - 1)) + Math.floor(Math.random() * 250);
-                    if (Date.now() + wait >= deadline) return finish(err);
-                    attempt++;
-                    setTimeout(tryOnce, wait);
-                    return;
-                }
-                finish(err);
-            });
-        };
-        tryOnce();
+function withDeadline(promise, ms, message, code) {
+    let timer;
+    const guard = new Promise((_resolve, reject) => {
+        timer = setTimeout(() => reject(Object.assign(new Error(message), { code })), ms);
     });
+    return Promise.race([promise, guard]).finally(() => clearTimeout(timer));
+}
+
+// One query on a pooled connection. A connection that errors or overruns is destroyed, never
+// returned to the pool, so a wedged socket cannot be handed to the next request.
+async function runQueryOnce(sql, params, timeoutMs) {
+    const limit = timeoutMs || DB_QUERY_TIMEOUT_MS;
+    const connPromise = poolp.getConnection();
+    let conn = null;
+    try {
+        conn = await withDeadline(connPromise, limit, 'Database connection timed out', 'CONN_TIMEOUT');
+    } catch (err) {
+        // The pool may still hand the connection over after the deadline: give it straight back.
+        connPromise.then((c) => { try { c.release(); } catch (e) { /* ignore */ } }).catch(() => {});
+        throw err;
+    }
+    let broken = false;
+    try {
+        const [rows, fields] = await withDeadline(conn.query(sql, params), limit, 'Database query timed out', 'QUERY_TIMEOUT');
+        return [rows, fields];
+    } catch (err) {
+        broken = true;
+        throw err;
+    } finally {
+        try { if (broken) conn.destroy(); else conn.release(); } catch (e) { /* ignore */ }
+    }
+}
+
+async function dbRun(sql, params) {
+    const release = await acquireDbSlot();
+    try {
+        let lastErr = null;
+        for (let attempt = 1; attempt <= DB_MAX_ATTEMPTS; attempt++) {
+            try {
+                return await runQueryOnce(sql, params, DB_QUERY_TIMEOUT_MS);
+            } catch (err) {
+                lastErr = err;
+                if (!isTransientDbError(err) || attempt === DB_MAX_ATTEMPTS) break;
+                const wait = 120 * attempt + Math.floor(Math.random() * 120);
+                await new Promise((r) => setTimeout(r, wait));
+            }
+        }
+        throw lastErr;
+    } finally {
+        release();
+    }
 }
 
 const db = {
     on() { return db; },
+    // Health check: skips the slot queue so it answers even while requests are waiting,
+    // with its own short deadline.
+    ping(timeoutMs) {
+        return runQueryOnce('SELECT 1 AS ok', undefined, timeoutMs || 2500).then(() => true);
+    },
+    stats() {
+        return { pool: DB_POOL_SIZE, active: dbActive, queued: dbWaiters.length };
+    },
     query(sql, params, cb) {
         if (typeof params === 'function') { cb = params; params = undefined; }
-        let settled = false;
-        let release = null;
-        const timer = setTimeout(() => done(Object.assign(new Error('Database query timed out'), { code: 'QUERY_TIMEOUT' })), DB_REQUEST_TIMEOUT_MS);
-        function done(err, rows, fields) {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            if (release) release();
-            if (cb) cb(err, rows, fields);
-        }
-        acquireDbSlot().then((rel) => {
-            release = rel;
-            if (settled) { rel(); return; }
-            openConnection().then((conn) => {
-                conn.query(sql, params, (err, rows, fields) => {
-                    try { conn.destroy(); } catch (e) { /* ignore */ }
-                    done(err, rows, fields);
-                });
-            }).catch((err) => done(err));
-        });
+        dbRun(sql, params).then(
+            (result) => { if (cb) cb(null, result[0], result[1]); },
+            (err) => { if (cb) cb(err); }
+        );
+        return db;
     },
     promise() {
         return {
             async query(sql, params) {
-                const release = await acquireDbSlot();
-                let conn = null;
-                try {
-                    return await new Promise((resolve, reject) => {
-                        const timer = setTimeout(() => {
-                            try { if (conn) conn.destroy(); } catch (e) { /* ignore */ }
-                            reject(Object.assign(new Error('Database query timed out'), { code: 'QUERY_TIMEOUT' }));
-                        }, DB_REQUEST_TIMEOUT_MS);
-                        openConnection().then((c) => {
-                            conn = c;
-                            conn.query(sql, params, (err, rows, fields) => {
-                                clearTimeout(timer);
-                                if (err) reject(err); else resolve([rows, fields]);
-                            });
-                        }).catch((err) => { clearTimeout(timer); reject(err); });
-                    });
-                } finally {
-                    try { if (conn) conn.destroy(); } catch (e) { /* ignore */ }
-                    release();
-                }
+                return dbRun(sql, params);
             },
             async getConnection() {
-                const conn = await openConnection();
-                const pc = conn.promise();
-                const close = () => { try { conn.destroy(); } catch (e) { /* ignore */ } };
-                pc.release = close;
-                pc.end = close;
-                return pc;
+                const release = await acquireDbSlot();
+                let conn;
+                const connPromise = poolp.getConnection();
+                try {
+                    conn = await withDeadline(connPromise, DB_CONNECT_TIMEOUT_MS, 'Database connection timed out', 'CONN_TIMEOUT');
+                } catch (e) {
+                    connPromise.then((c) => { try { c.release(); } catch (x) { /* ignore */ } }).catch(() => {});
+                    release();
+                    throw e;
+                }
+                const origRelease = conn.release.bind(conn);
+                let freed = false;
+                conn.release = () => {
+                    if (freed) return;
+                    freed = true;
+                    try { origRelease(); } catch (e) { /* ignore */ }
+                    release();
+                };
+                conn.end = () => {
+                    if (freed) return;
+                    freed = true;
+                    try { conn.destroy(); } catch (e) { /* ignore */ }
+                    release();
+                };
+                return conn;
             }
         };
     }
@@ -696,16 +732,17 @@ app.get('/api/health', (req, res) => {
     // This endpoint must always answer, even when the database never does, so that
     // "app up, database capped" can be told apart from "app down".
     const guard = setTimeout(() => reply(503, { status: 'degraded', database: 'timeout', ms: Date.now() - started }), 3000);
-    db.query('SELECT 1 AS ok', (err) => {
-        if (err) {
-            return reply(503, {
-                status: 'degraded',
-                database: isTransientDbError(err) ? 'busy' : 'error',
-                code: err.code || null,
-                ms: Date.now() - started
-            });
-        }
-        reply(200, { status: 'ok', database: 'ok', sessions: SESSION_READY ? 'ok' : 'not_configured', ms: Date.now() - started });
+    // Uses its own short deadline and skips the request queue, so it answers even while
+    // other requests are waiting for a slot.
+    db.ping(2500).then(() => {
+        reply(200, { status: 'ok', database: 'ok', sessions: SESSION_READY ? 'ok' : 'not_configured', db: db.stats(), ms: Date.now() - started });
+    }).catch((err) => {
+        reply(503, {
+            status: 'degraded',
+            database: isTransientDbError(err) ? 'busy' : 'error',
+            code: (err && err.code) || null,
+            ms: Date.now() - started
+        });
     });
 });
 
