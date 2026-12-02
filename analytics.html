@@ -51,8 +51,10 @@
             <h2 id="anMineTitle"></h2>
             <div class="analytics-grid" id="anMineCards"></div>
         </div>
-        <h2 id="anAllTitle"></h2>
-        <div class="analytics-grid" id="anCards"></div>
+        <div id="anPublic" style="display:none;">
+            <h2 id="anAllTitle"></h2>
+            <div class="analytics-grid" id="anCards"></div>
+        </div>
         <div id="anOwner" style="display:none;">
             <h2 id="anOwnerTitle"></h2>
             <p class="muted" id="anOwnerNote"></p>
@@ -139,12 +141,6 @@
                 el('anNote').textContent = t('Numbers come only from deals that both people confirmed in the chat. Payment happens outside the site, and listings marked sold are not counted here. Names and prices of individual deals are private.', 'الأرقام من الصفقات اللي الطرفين أكدوها في الشات بس. الدفع بيتم خارج الموقع، والإعلانات اللي اتعلّمت مباعة مش محسوبة هنا. أسماء وأسعار الصفقات الفردية خاصة.');
                 el('anAllTitle').textContent = t('Site totals (confirmed deals)', 'إجمالي الموقع (الصفقات المؤكدة)');
                 try {
-                    const res = await fetch(API_URL + '/analytics/deals');
-                    if (!res.ok) throw new Error('x');
-                    const d = await res.json();
-                    el('anCards').innerHTML = card(t('Confirmed deals', 'صفقات مؤكدة'), num(d.totals.deals)) + card(t('Total value', 'إجمالي القيمة'), money(d.totals.value)) + card(t('Average deal', 'متوسط الصفقة'), money(d.totals.avg_price));
-                } catch (err) { el('anCards').innerHTML = '<p class="muted">' + t('Could not load the numbers.', 'مش قادر أحمّل الأرقام.') + ' <button type="button" class="btn btn-outline" onclick="location.reload()">' + t('Retry', 'إعادة المحاولة') + '</button></p>'; }
-                try {
                     const res = await fetch(API_URL + '/analytics/deals/me');
                     if (res.ok) {
                         const m = await res.json();
@@ -159,6 +155,8 @@
                         const d = await res.json();
                         el('anOwner').style.display = 'block';
                         el('anOwnerTitle').textContent = t('Owner report', 'تقرير المالك');
+                        el('anPublic').style.display = 'block';
+                        el('anCards').innerHTML = card(t('Confirmed deals', 'صفقات مؤكدة'), num(d.totals.deals)) + card(t('Total value', 'إجمالي القيمة'), money(d.totals.value)) + card(t('Average deal', 'متوسط الصفقة'), money(d.totals.avg_price));
                         el('anOwnerNote').textContent = t('Visible to the owner account only.', 'ظاهر لحساب المالك فقط.');
                         el('anSellersTitle').textContent = t('Top sellers', 'أكتر البائعين مبيعًا');
                         el('anBuyersTitle').textContent = t('Top buyers', 'أكتر المشترين');

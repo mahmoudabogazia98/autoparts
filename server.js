@@ -1894,12 +1894,36 @@ app.delete('/api/admin/users/:id', (req, res) => {
         db.query("SELECT COUNT(*) AS c FROM reports WHERE reporter_id = ? OR (target_type = 'user' AND target_id = ?)", [targetId, targetId], (cErr, cRows) => {
             if (cErr) return res.status(500).json({ error: cErr.message });
             if (Number(cRows[0].c) > 0) return res.status(409).json({ error: 'This person is part of a report, so the dispute copy is kept' });
-            db.query('DELETE FROM message_history WHERE is_test = 1 AND (sender_id = ? OR recipient_id = ?)', [targetId, targetId], (pErr, pRes) => {
-                if (pErr) return res.status(500).json({ error: pErr.message });
-                afterPurge(pRes.affectedRows);
-            });
+            // Real trading history means this is not a throwaway test account, whatever its email address looks like
+            db.query(
+                "SELECT (SELECT COUNT(*) FROM deals WHERE status = 'confirmed' AND (seller_id = ? OR buyer_id = ?)) AS deals, " +
+                "(SELECT COUNT(*) FROM deal_ratings WHERE rater_id = ? OR ratee_id = ?) AS deal_ratings, " +
+                "(SELECT COUNT(*) FROM ratings WHERE seller_id = ? OR buyer_id = ?) AS plain_ratings",
+                [targetId, targetId, targetId, targetId, targetId, targetId], (hErr, hRows) => {
+                    if (hErr) return res.status(500).json({ error: hErr.message });
+                    const h = hRows[0];
+                    if (Number(h.deals) + Number(h.deal_ratings) + Number(h.plain_ratings) > 0) {
+                        return res.status(409).json({ error: 'This account has confirmed deals or ratings, so the evidence copy is kept' });
+                    }
+                    db.query('DELETE FROM message_history WHERE is_test = 1 AND (sender_id = ? OR recipient_id = ?)', [targetId, targetId], (pErr, pRes) => {
+                        if (pErr) return res.status(500).json({ error: pErr.message });
+                        afterPurge(pRes.affectedRows);
+                    });
+                });
         });
     });
+});
+
+// How much evidence is retained, so cleanup can be checked without touching the rows
+app.get('/api/admin/evidence/stats', async (req, res) => {
+    try {
+        const [rows] = await db.promise().query(
+            "SELECT COUNT(*) AS total, COALESCE(SUM(is_test = 1),0) AS test_rows, COALESCE(SUM(is_test = 0),0) AS real_rows FROM message_history");
+        const r = rows[0];
+        res.json({ total: Number(r.total), test_rows: Number(r.test_rows), real_rows: Number(r.real_rows) });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
 // Protected dispute copy of one conversation. Only reachable through a report (the reporter and the
@@ -2452,10 +2476,9 @@ app.post('/api/ratings', requireAuth, async (req, res) => {
 });
 
 // Public numbers: totals only, no names, items or prices of individual deals
-app.get('/api/analytics/deals', async (req, res) => {
+app.get('/api/analytics/deals', requireAuth, async (req, res) => {
     try {
         const [t] = await db.promise().query("SELECT COUNT(*) AS deals, COALESCE(SUM(agreed_price),0) AS value, COALESCE(AVG(agreed_price),0) AS avg_price FROM deals WHERE status = 'confirmed'");
-        res.set('Cache-Control', 'public, max-age=30');
         res.json({ totals: { deals: Number(t[0].deals), value: Number(t[0].value), avg_price: Number(t[0].avg_price) } });
     } catch (err) {
         res.status(500).json({ error: err.message });

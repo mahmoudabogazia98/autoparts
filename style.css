@@ -4738,6 +4738,12 @@ body.dark-mode .bubble.out, [data-theme="dark"] .bubble.out { background: #16653
 .thread-form .btn { flex-shrink: 0; }
 @media (max-width: 480px) {
     .header-tools .home-icon-mobile { display: none !important; }
+    .nav-brand a { font-size: 0.82rem !important; letter-spacing: 0 !important; }
+    .header-tools .btn-icon, .header-tools .btn-text { min-width: 26px !important; padding: 3px !important; }
+    .chatbot-toggle { width: 46px !important; height: 46px !important; }
+    .chatbot-toggle .toggle-icon { font-size: 1.1rem !important; }
+    .messages-page .chatbot-container { bottom: 86px !important; }
+    main.container { padding-bottom: 84px; }
     .header-tools { gap: 2px !important; }
     .header-tools .btn-icon, .header-tools .btn-text { min-width: 28px !important; padding: 4px !important; font-size: 1rem !important; }
     .nav-actions { gap: 3px !important; margin-left: 0 !important; }

@@ -1572,8 +1572,23 @@ function productMatchesQuery(p, query) {
 }
 window.productMatchesQuery = productMatchesQuery;
 
+function renderRealStats() {
+    // Only numbers we can actually read from the API; no invented scale
+    const n = document.getElementById('statListings');
+    if (!n) return;
+    const total = products.filter(p => !p.status || p.status === 'available').length;
+    n.textContent = total.toLocaleString(currentLang === 'en' ? 'en-US' : 'ar-EG');
+    const set = (id, en, ar) => { const e = document.getElementById(id); if (e) e.textContent = currentLang === 'en' ? en : ar; };
+    set('statListingsLabel', 'Listings available now', 'إعلانات متاحة دلوقتي');
+    set('statChat', 'Chat', 'شات');
+    set('statChatLabel', 'Chat inside the site', 'الكلام كله جوه الموقع');
+    set('statPayment', 'Outside', 'برة');
+    set('statPaymentLabel', 'Payment stays outside the site', 'الدفع برة الموقع');
+}
+
 function renderProducts(filterQuery = '', category = 'all') {
     if (!el.productsGrid) return;
+    renderRealStats();
     
     // Show loading state in grid only while fetching
     if (isFetching && products.length === 0 && !filterQuery) {
