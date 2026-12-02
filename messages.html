@@ -505,7 +505,11 @@
                 for (let attempt = 0; attempt < 2; attempt++) {
                     try {
                         const res = await fetch(API_URL + '/messages/conversations');
-                        if (res.status === 401) return;
+                        if (res.status === 401) {
+                            // Signed out: no error block, just the normal empty state
+                            el('conversationsList').innerHTML = '<p class="muted" style="padding:16px;">' + t('No conversations yet.', 'لسه مفيش محادثات.') + '</p>';
+                            return;
+                        }
                         if (!res.ok) throw new Error('conversations ' + res.status);
                         const list = await res.json();
                         renderConversations(Array.isArray(list) ? list : []);
