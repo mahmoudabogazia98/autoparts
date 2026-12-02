@@ -432,6 +432,18 @@ const initializeDB = async () => {
             console.log('[Owner] Seed skipped:', e.message);
         }
 
+        // Migration: edit and delete markers for messages (a deleted message keeps its row, loses its text)
+        for (const col of ['edited_at DATETIME DEFAULT NULL', 'deleted_at DATETIME DEFAULT NULL']) {
+            try {
+                await connection.query('ALTER TABLE messages ADD COLUMN ' + col);
+                console.log('[Migration] Added messages.' + col.split(' ')[0]);
+            } catch (e) {
+                if (e.code !== 'ER_DUP_FIELDNAME' && e.code !== 'ER_DUP_COLUMN_NAME') {
+                    console.log('[Migration] messages:', e.message);
+                }
+            }
+        }
+
         // Migration: soft-hide flag for requests (lets us hide a row without deleting it)
         try {
             await connection.query("ALTER TABLE requests ADD COLUMN status VARCHAR(20) DEFAULT 'visible'");
@@ -1394,14 +1406,14 @@ app.get('/api/messages/conversations', requireAuth, async (req, res) => {
 
         const lastIds = latest.map(row => row.last_id);
         const [lastMessages] = await db.promise().query(
-            'SELECT id, sender_id, recipient_id, body, created_at, read_at FROM messages WHERE id IN (?)',
+            'SELECT id, sender_id, recipient_id, body, created_at, read_at, deleted_at FROM messages WHERE id IN (?)',
             [lastIds]
         );
 
         const [unreadRows] = await db.promise().query(`
             SELECT sender_id AS other_id, COUNT(*) AS unread
             FROM messages
-            WHERE recipient_id = ? AND read_at IS NULL
+            WHERE recipient_id = ? AND read_at IS NULL AND deleted_at IS NULL
             GROUP BY sender_id
         `, [userId]);
 
@@ -1430,9 +1442,11 @@ app.get('/api/messages/conversations', requireAuth, async (req, res) => {
                     account_type: person.account_type || 'individual'
                 },
                 last_message: {
-                    body: last.body || '',
+                    body: last.deleted_at ? '' : (last.body || ''),
+                    deleted: !!last.deleted_at,
                     created_at: last.created_at || null,
-                    from_me: Number(last.sender_id) === Number(userId)
+                    from_me: Number(last.sender_id) === Number(userId),
+                    read: !!last.read_at
                 },
                 unread: unreadById[row.other_id] || 0
             };
@@ -1447,7 +1461,7 @@ app.get('/api/messages/conversations', requireAuth, async (req, res) => {
 
 // How many unread messages the logged-in user has (for the navbar badge)
 app.get('/api/messages/unread-count', requireAuth, (req, res) => {
-    db.query('SELECT COUNT(*) AS unread FROM messages WHERE recipient_id = ? AND read_at IS NULL', [req.userId], (err, rows) => {
+    db.query('SELECT COUNT(*) AS unread FROM messages WHERE recipient_id = ? AND read_at IS NULL AND deleted_at IS NULL', [req.userId], (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
         res.json({ unread: Number(rows[0].unread) || 0 });
     });
@@ -1460,7 +1474,7 @@ app.get('/api/messages/:userId', requireAuth, (req, res) => {
     const userId = req.userId;
 
     const query = `
-        SELECT id, sender_id, recipient_id, body, read_at, created_at
+        SELECT id, sender_id, recipient_id, body, read_at, created_at, edited_at, deleted_at
         FROM messages
         WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
         ORDER BY id ASC
@@ -1482,9 +1496,12 @@ app.get('/api/messages/:userId', requireAuth, (req, res) => {
                 },
                 messages: rows.map(m => ({
                     id: m.id,
-                    body: m.body,
+                    body: m.deleted_at ? '' : m.body,
                     created_at: m.created_at,
-                    from_me: Number(m.sender_id) === Number(userId)
+                    from_me: Number(m.sender_id) === Number(userId),
+                    read: !!m.read_at,
+                    edited: !!m.edited_at,
+                    deleted: !!m.deleted_at
                 }))
             });
         });
@@ -1512,6 +1529,40 @@ app.post('/api/messages', requireAuth, (req, res) => {
                 res.status(201).json({ message: 'Message sent', id: result.insertId });
             }
         );
+    });
+});
+
+// Edit one of my own messages (the other person sees an "edited" mark)
+app.put('/api/messages/:id', requireAuth, (req, res) => {
+    const id = Number(req.params.id);
+    const body = String(req.body.body || '').trim();
+    if (!id) return res.status(400).json({ error: 'Invalid message id' });
+    if (!body) return res.status(400).json({ error: 'Message is empty' });
+    if (body.length > 2000) return res.status(400).json({ error: 'Message too long (max 2000 characters)' });
+    db.query('SELECT sender_id, deleted_at FROM messages WHERE id = ?', [id], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (rows.length === 0) return res.status(404).json({ error: 'Message not found' });
+        if (Number(rows[0].sender_id) !== Number(req.userId)) return res.status(403).json({ error: 'You can only edit your own messages' });
+        if (rows[0].deleted_at) return res.status(409).json({ error: 'This message was deleted' });
+        db.query('UPDATE messages SET body = ?, edited_at = NOW() WHERE id = ? AND sender_id = ? AND deleted_at IS NULL', [body, id, req.userId], (updateErr) => {
+            if (updateErr) return res.status(500).json({ error: updateErr.message });
+            res.json({ message: 'Message updated' });
+        });
+    });
+});
+
+// Delete one of my own messages for both sides: the text is erased, a "deleted" placeholder stays
+app.delete('/api/messages/:id', requireAuth, (req, res) => {
+    const id = Number(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid message id' });
+    db.query('SELECT sender_id FROM messages WHERE id = ?', [id], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (rows.length === 0) return res.status(404).json({ error: 'Message not found' });
+        if (Number(rows[0].sender_id) !== Number(req.userId)) return res.status(403).json({ error: 'You can only delete your own messages' });
+        db.query("UPDATE messages SET body = '', deleted_at = COALESCE(deleted_at, NOW()) WHERE id = ? AND sender_id = ?", [id, req.userId], (updateErr) => {
+            if (updateErr) return res.status(500).json({ error: updateErr.message });
+            res.json({ message: 'Message deleted' });
+        });
     });
 });
 

@@ -168,7 +168,7 @@
                                 <span class="conversation-time">${timeText(c.last_message.created_at)}</span>
                             </div>
                             <div class="conversation-bottom">
-                                <span class="conversation-preview">${(c.last_message.from_me ? t('You: ', 'أنت: ') : '') + (c.last_message.body || '').replace(/[<>]/g, '')}</span>
+                                <span class="conversation-preview">${(c.last_message.from_me ? t('You: ', 'أنت: ') : '') + (c.last_message.deleted ? t('Message deleted', 'تم حذف الرسالة') : (c.last_message.body || '')).replace(/[<>]/g, '')}</span>
                                 ${c.unread ? '<span class="unread-badge">' + c.unread + '</span>' : ''}
                             </div>
                         </div>
@@ -201,10 +201,13 @@
 
                 el('threadMessages').innerHTML = messages.length
                     ? messages.map(m => `
-                        <div class="bubble-row ${m.from_me ? 'out' : 'in'}">
-                            <div class="bubble ${m.from_me ? 'out' : 'in'}">
-                                <span class="bubble-text">${m.body.replace(/[<>]/g, '').replace(/\n/g, '<br>')}</span>
-                                <span class="bubble-time">${timeText(m.created_at)}</span>
+                        <div class="bubble-row ${m.from_me ? 'out' : 'in'}" data-id="${m.id}">
+                            <div class="bubble ${m.from_me ? 'out' : 'in'} ${m.deleted ? 'deleted' : ''}">
+                                ${m.deleted
+                                    ? '<span class="bubble-text"><i class="fas fa-ban"></i> ' + t('This message was deleted', 'تم حذف هذه الرسالة') + '</span>'
+                                    : '<span class="bubble-text">' + m.body.replace(/[<>]/g, '').replace(/\n/g, '<br>') + '</span>'}
+                                <span class="bubble-time">${m.edited && !m.deleted ? t('edited', 'معدّلة') + ' · ' : ''}${timeText(m.created_at)}${m.from_me && !m.deleted ? '<span class="tick ' + (m.read ? 'read' : '') + '" title="' + (m.read ? t('Read', 'تمت القراءة') : t('Sent', 'اتبعتت')) + '">' + (m.read ? '<i class="fas fa-check-double"></i>' : '<i class="fas fa-check"></i>') + '</span>' : ''}</span>
+                                ${m.from_me && !m.deleted ? '<span class="bubble-actions"><button type="button" class="bubble-edit" data-id="' + m.id + '" title="' + t('Edit', 'تعديل') + '"><i class="fas fa-pen"></i></button><button type="button" class="bubble-delete" data-id="' + m.id + '" title="' + t('Delete', 'حذف') + '"><i class="fas fa-trash"></i></button></span>' : ''}
                             </div>
                         </div>
                     `).join('')
@@ -212,6 +215,30 @@
 
                 const box = el('threadMessages');
                 box.scrollTop = box.scrollHeight;
+                box.querySelectorAll('.bubble-edit').forEach(b => b.addEventListener('click', () => editMessage(b.dataset.id, messages)));
+                box.querySelectorAll('.bubble-delete').forEach(b => b.addEventListener('click', () => deleteMessage(b.dataset.id)));
+            }
+
+            async function editMessage(id, messages) {
+                const current = (messages.find(m => String(m.id) === String(id)) || {}).body || '';
+                const next = window.prompt(t('Edit your message', 'عدّل رسالتك'), current);
+                if (next === null || !next.trim() || next.trim() === current) return;
+                try {
+                    const res = await fetch(API_URL + '/messages/' + id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: next.trim() }) });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Failed');
+                    loadThread(); loadConversations();
+                } catch (err) { showToast(err.message, 'error'); }
+            }
+
+            async function deleteMessage(id) {
+                if (!window.confirm(t('Delete this message for both of you?', 'تمسح الرسالة دي عند الطرفين؟'))) return;
+                try {
+                    const res = await fetch(API_URL + '/messages/' + id, { method: 'DELETE' });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Failed');
+                    loadThread(); loadConversations();
+                } catch (err) { showToast(err.message, 'error'); }
             }
 
             async function loadConversations() {
@@ -263,10 +290,15 @@
                     }
                 });
 
+                // Poll only while this tab is visible, every 10s (a hidden tab costs the server nothing)
                 pollTimer = setInterval(() => {
+                    if (document.hidden) return;
                     loadConversations();
                     if (openUserId) loadThread();
-                }, 8000);
+                }, 10000);
+                document.addEventListener('visibilitychange', () => {
+                    if (!document.hidden) { loadConversations(); if (openUserId) loadThread(); }
+                });
 
                 const langBtn = document.getElementById('langToggle');
                 if (langBtn) langBtn.addEventListener('click', () => setTimeout(() => window.location.reload(), 150));
