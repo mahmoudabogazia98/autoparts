@@ -261,6 +261,22 @@ const initializeDB = async () => {
             )
         `);
 
+        // Create Messages Table (one row per message; a conversation is the pair of users)
+        await connection.query(`
+            CREATE TABLE IF NOT EXISTS messages (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                sender_id INT NOT NULL,
+                recipient_id INT NOT NULL,
+                body TEXT NOT NULL,
+                read_at DATETIME DEFAULT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE CASCADE,
+                INDEX idx_pair (sender_id, recipient_id),
+                INDEX idx_recipient_unread (recipient_id, read_at)
+            )
+        `);
+
         // Create Requests Table
         await connection.query(`
             CREATE TABLE IF NOT EXISTS requests (
@@ -1067,6 +1083,145 @@ app.delete('/api/favorites/:userId/:productId', (req, res) => {
     db.query(query, [userId, productId], (err, results) => {
         if (err) return res.status(500).json({ error: err.message });
         res.json({ message: 'Removed from favorites' });
+    });
+});
+
+// --- Messages (one conversation per pair of people) ---
+
+// The conversation list: everyone the logged-in user has talked to, newest first
+app.get('/api/messages/conversations', requireAuth, async (req, res) => {
+    const userId = req.userId;
+    try {
+        const [latest] = await db.promise().query(`
+            SELECT other_id, MAX(id) AS last_id
+            FROM (
+                SELECT id, IF(sender_id = ?, recipient_id, sender_id) AS other_id
+                FROM messages
+                WHERE sender_id = ? OR recipient_id = ?
+            ) pairs
+            GROUP BY other_id
+        `, [userId, userId, userId]);
+
+        if (latest.length === 0) return res.json([]);
+
+        const lastIds = latest.map(row => row.last_id);
+        const [lastMessages] = await db.promise().query(
+            'SELECT id, sender_id, recipient_id, body, created_at, read_at FROM messages WHERE id IN (?)',
+            [lastIds]
+        );
+
+        const [unreadRows] = await db.promise().query(`
+            SELECT sender_id AS other_id, COUNT(*) AS unread
+            FROM messages
+            WHERE recipient_id = ? AND read_at IS NULL
+            GROUP BY sender_id
+        `, [userId]);
+
+        const otherIds = latest.map(row => row.other_id);
+        const [people] = await db.promise().query(
+            'SELECT id, full_name, profile_image, verified FROM users WHERE id IN (?)',
+            [otherIds]
+        );
+
+        const byId = {};
+        people.forEach(p => { byId[p.id] = p; });
+        const lastById = {};
+        lastMessages.forEach(m => { lastById[m.id] = m; });
+        const unreadById = {};
+        unreadRows.forEach(r => { unreadById[r.other_id] = Number(r.unread); });
+
+        const conversations = latest.map(row => {
+            const person = byId[row.other_id] || { id: row.other_id, full_name: 'Unknown' };
+            const last = lastById[row.last_id] || {};
+            return {
+                user: {
+                    id: person.id,
+                    full_name: person.full_name,
+                    profile_image: person.profile_image,
+                    verified: person.verified ? 1 : 0
+                },
+                last_message: {
+                    body: last.body || '',
+                    created_at: last.created_at || null,
+                    from_me: Number(last.sender_id) === Number(userId)
+                },
+                unread: unreadById[row.other_id] || 0
+            };
+        });
+
+        conversations.sort((a, b) => new Date(b.last_message.created_at || 0) - new Date(a.last_message.created_at || 0));
+        res.json(conversations);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// How many unread messages the logged-in user has (for the navbar badge)
+app.get('/api/messages/unread-count', requireAuth, (req, res) => {
+    db.query('SELECT COUNT(*) AS unread FROM messages WHERE recipient_id = ? AND read_at IS NULL', [req.userId], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ unread: Number(rows[0].unread) || 0 });
+    });
+});
+
+// One conversation: every message between me and one other person; opening it marks their messages read
+app.get('/api/messages/:userId', requireAuth, (req, res) => {
+    const otherId = Number(req.params.userId);
+    if (!otherId) return res.status(400).json({ error: 'Invalid user id' });
+    const userId = req.userId;
+
+    const query = `
+        SELECT id, sender_id, recipient_id, body, read_at, created_at
+        FROM messages
+        WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
+        ORDER BY id ASC
+        LIMIT 500
+    `;
+    db.query(query, [userId, otherId, otherId, userId], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        db.query('UPDATE messages SET read_at = NOW() WHERE recipient_id = ? AND sender_id = ? AND read_at IS NULL', [userId, otherId], () => {});
+        db.query('SELECT id, full_name, profile_image, verified FROM users WHERE id = ?', [otherId], (userErr, people) => {
+            if (userErr) return res.status(500).json({ error: userErr.message });
+            if (people.length === 0) return res.status(404).json({ error: 'User not found' });
+            res.json({
+                user: {
+                    id: people[0].id,
+                    full_name: people[0].full_name,
+                    profile_image: people[0].profile_image,
+                    verified: people[0].verified ? 1 : 0
+                },
+                messages: rows.map(m => ({
+                    id: m.id,
+                    body: m.body,
+                    created_at: m.created_at,
+                    from_me: Number(m.sender_id) === Number(userId)
+                }))
+            });
+        });
+    });
+});
+
+// Send a message
+app.post('/api/messages', requireAuth, (req, res) => {
+    const recipientId = Number(req.body.recipient_id);
+    const body = String(req.body.body || '').trim();
+
+    if (!recipientId) return res.status(400).json({ error: 'Missing recipient' });
+    if (recipientId === Number(req.userId)) return res.status(400).json({ error: 'You cannot message yourself' });
+    if (!body) return res.status(400).json({ error: 'Message is empty' });
+    if (body.length > 2000) return res.status(400).json({ error: 'Message too long (max 2000 characters)' });
+
+    db.query('SELECT id FROM users WHERE id = ?', [recipientId], (userErr, people) => {
+        if (userErr) return res.status(500).json({ error: userErr.message });
+        if (people.length === 0) return res.status(404).json({ error: 'User not found' });
+        db.query(
+            'INSERT INTO messages (sender_id, recipient_id, body) VALUES (?, ?, ?)',
+            [req.userId, recipientId, body],
+            (insertErr, result) => {
+                if (insertErr) return res.status(500).json({ error: insertErr.message });
+                res.status(201).json({ message: 'Message sent', id: result.insertId });
+            }
+        );
     });
 });
 

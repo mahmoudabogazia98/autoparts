@@ -751,6 +751,9 @@ async function init() {
     // Keep "last seen" fresh while the page is open, so the site can show who is online
     if (currentUser && currentUser.id) {
         fetch(`${API_URL}/presence`, { method: 'POST' }).catch(() => {});
+        if (!window.__unreadTimer) {
+            window.__unreadTimer = setInterval(refreshUnreadBadge, 60000);
+        }
         if (!window.__presenceTimer) {
             window.__presenceTimer = setInterval(() => {
                 if (currentUser && currentUser.id) {
@@ -1324,11 +1327,13 @@ function updateAuthUI() {
         }
         
         if (profileBio) profileBio.value = currentUser.bio || '';
+        injectMessagesNav();
         const profileAddress = document.getElementById('profileAddress');
         if (profileAddress) profileAddress.value = currentUser.address || '';
 
     } else {
         // Logged Out State - Reset to default
+        injectMessagesNav();
         authContainers.forEach(container => {
             container.innerHTML = `
                 <a href="login.html" class="btn btn-outline" title="Login" data-i18n="login"><i class="fas fa-sign-in-alt"></i> <span>${translations[currentLang].login}</span></a>
@@ -1337,6 +1342,49 @@ function updateAuthUI() {
         });
     }
 }
+
+// --- Messages link in the navbar, with an unread count ---
+async function refreshUnreadBadge() {
+    const badge = document.getElementById('navMessagesBadge');
+    if (!badge || !currentUser) return;
+    try {
+        const response = await fetch(`${API_URL}/messages/unread-count`);
+        if (!response.ok) return;
+        const data = await response.json();
+        const unread = Number(data.unread) || 0;
+        badge.textContent = unread > 99 ? '99+' : String(unread);
+        badge.style.display = unread > 0 ? 'inline-block' : 'none';
+    } catch (err) { /* ignore */ }
+}
+window.refreshUnreadBadge = refreshUnreadBadge;
+
+function injectMessagesNav() {
+    const existing = document.getElementById('navMessagesLink');
+    if (!currentUser) {
+        if (existing) existing.remove();
+        return;
+    }
+    if (existing) {
+        refreshUnreadBadge();
+        return;
+    }
+    const tools = document.querySelector('.header-tools');
+    if (!tools) return;
+    const link = document.createElement('a');
+    link.href = 'messages.html';
+    link.id = 'navMessagesLink';
+    link.className = 'btn-icon nav-messages';
+    link.title = currentLang === 'en' ? 'Messages' : 'الرسائل';
+    link.innerHTML = '<i class="fas fa-comment-dots"></i><span class="badge" id="navMessagesBadge" style="display:none;">0</span>';
+    const favoritesBtn = document.getElementById('openFavoritesModal');
+    if (favoritesBtn && favoritesBtn.parentElement === tools) {
+        tools.insertBefore(link, favoritesBtn);
+    } else {
+        tools.appendChild(link);
+    }
+    refreshUnreadBadge();
+}
+window.injectMessagesNav = injectMessagesNav;
 
 // --- Loading Logic ---
 function showLoading() {

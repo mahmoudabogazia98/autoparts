@@ -64,6 +64,11 @@
                             <span id="pubProfileLocation"></span>
                             <span id="pubProfileSince"></span>
                         </div>
+                        <div class="profile-actions">
+                            <button type="button" id="pubMessageBtn" class="btn btn-primary" style="display:none;">
+                                <i class="fas fa-comment-dots"></i> <span id="pubMessageBtnText"></span>
+                            </button>
+                        </div>
                         <div class="profile-rating-summary">
                             <span class="rating-pill" id="pubSellerRatingPill"></span>
                             <span class="rating-pill" id="pubBuyerRatingPill"></span>
@@ -241,6 +246,14 @@
                         '<h4>' + name + '</h4><p class="price">' + formatPrice(p.price) + '</p>' +
                         (p.location ? '<p class="muted">' + p.location + '</p>' : '') + '</div></div>';
                 }).join('');
+
+                // Message button (logged in, and not your own profile)
+                const canMessage = currentUser && Number(currentUser.id) !== profileUserId;
+                el('pubMessageBtn').style.display = canMessage ? 'inline-flex' : 'none';
+                if (canMessage) {
+                    el('pubMessageBtnText').textContent = t('Message', 'راسل');
+                    el('pubMessageBtn').onclick = () => { window.location.href = 'messages.html?user=' + profileUserId; };
+                }
 
                 // Rating form (only for a logged-in visitor rating someone else)
                 const canRate = currentUser && Number(currentUser.id) !== profileUserId;
