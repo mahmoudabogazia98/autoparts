@@ -291,10 +291,12 @@
                 });
 
                 // Poll only while this tab is visible, every 10s (a hidden tab costs the server nothing)
+                let tick = 0;
                 pollTimer = setInterval(() => {
                     if (document.hidden) return;
-                    loadConversations();
-                    if (openUserId) loadThread();
+                    tick++;
+                    if (openUserId) loadThread();               // open conversation: every 10s
+                    if (!openUserId || tick % 3 === 0) loadConversations(); // list: every 30s (10s when nothing is open)
                 }, 10000);
                 document.addEventListener('visibilitychange', () => {
                     if (!document.hidden) { loadConversations(); if (openUserId) loadThread(); }
