@@ -265,9 +265,9 @@
                     <thead><tr>
                         <th>#</th><th>${t('Name', 'الاسم')}</th><th>${t('Type', 'النوع')}</th><th>${t('Phone', 'الهاتف')}</th>
                         <th>${t('Listings', 'الإعلانات')}</th><th>${t('Rating', 'التقييم')}</th><th>${t('Joined', 'تاريخ التسجيل')}</th>
-                        <th>${t('Last seen', 'آخر ظهور')}</th><th>${t('Badge', 'التوثيق')}</th><th>${t('Actions', 'إجراءات')}</th>
+                        <th>${t('Last seen', 'آخر ظهور')}</th><th>${t('Actions', 'إجراءات')}</th>
                     </tr></thead>
-                    <tbody>${rows || '<tr><td colspan="11" class="muted">' + t('No users', 'لا يوجد مستخدمين') + '</td></tr>'}</tbody>`;
+                    <tbody>${rows || '<tr><td colspan="9" class="muted">' + t('No users', 'لا يوجد مستخدمين') + '</td></tr>'}</tbody>`;
             }
 
             function renderListings(listings) {

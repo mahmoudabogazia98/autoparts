@@ -5652,3 +5652,11 @@ input:focus, select:focus, textarea:focus { outline: none; box-shadow: var(--foc
 #verificationStatus { padding: var(--sp-2) 0; margin: 0 0 var(--sp-4); min-height: 0; background: none; border: none; }
 .detail-price { color: var(--primary-color); }
 #statSupport { direction: ltr; unicode-bidi: isolate; display: block; text-align: center; }
+@media (min-width: 701px) {
+    #usersTable td:last-child { white-space: nowrap; width: 1%; }
+    #usersTable .admin-actions { flex-wrap: nowrap; gap: 6px; align-items: center; }
+    #usersTable .admin-actions .btn { white-space: nowrap; flex: 0 0 auto; }
+}
+@media (min-width: 701px) {
+    #usersTable .admin-actions .btn { height: 28px; padding: 0 10px; font-size: 0.75rem; line-height: 1; display: inline-flex; align-items: center; border-radius: 8px; }
+}
