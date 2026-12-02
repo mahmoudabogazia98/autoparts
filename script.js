@@ -695,13 +695,10 @@ function showToast(message, type = 'success') {
 // --- Guest prompt ---
 // A signed-out visitor who tries something that needs an account gets one clear Arabic
 // prompt with login/register buttons, instead of a silent redirect or a dead end.
-// Signed-out visitors browse freely. When they tap something that needs an account,
-// one short toast points them at registration. No blocking modal, no boxes in the page.
-function showLoginPrompt(message) {
-    const isEn = currentLang === 'en';
-    const text = (message && message.trim()) ? message : (isEn ? 'Register to continue' : 'سجّل عشان تقدر تكمل');
-    const link = `<a href="register.html" style="text-decoration:underline;margin-inline-start:6px;font-weight:600;">${isEn ? 'Create an account' : 'إنشاء حساب'}</a>`;
-    showToast(text + ' ' + link, 'info');
+// Signed-out visitors browse freely. When they tap something that needs an account
+// they go straight to the sign-up page; the server keeps rejecting them with a 401 too.
+function showLoginPrompt() {
+    window.location.href = 'register.html';
 }
 window.showLoginPrompt = showLoginPrompt;
 
