@@ -3385,6 +3385,16 @@ function initUploadLogic() {
                     } catch (compError) {
                         console.warn("Compression failed", compError);
                     }
+                    // The database has a 10 MB cap, so one photo must stay small
+                    if (finalImage.length > 300 * 1024) {
+                        showToast(currentLang === 'en'
+                            ? 'That photo is still too large after compressing. Please choose a smaller one (under 300 KB).'
+                            : 'الصورة لسه كبيرة بعد الضغط. اختار صورة أصغر (أقل من 300 كيلوبايت).', 'error');
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = originalBtnText;
+                        hideLoading();
+                        return;
+                    }
                     
                     const newProduct = {
                         user_id: currentUser.id,

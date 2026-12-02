@@ -103,6 +103,9 @@ const DB_TRANSIENT_CODES = [
     'EPIPE'
 ];
 
+// One photo may store at most this many base64 characters (~300 KB of image data).
+const MAX_IMAGE_CHARS = 300 * 1024;
+
 const db = mysql.createPool({
     ...dbConfig,
     waitForConnections: true,
@@ -1200,6 +1203,15 @@ app.post('/api/products', async (req, res) => {
         return res.status(400).json({ error: 'Product name too long (max 100 chars)' });
     }
 
+    // Photos live inside the database on a 10 MB plan, so cap what one photo may store.
+    if (String(p.image || '').length > MAX_IMAGE_CHARS) {
+        return res.status(413).json({
+            error: 'Image too large',
+            code: 'IMAGE_TOO_LARGE',
+            message_ar: 'الصورة كبيرة أوي. اختار صورة أصغر (أقل من 300 كيلوبايت) وجرب تاني.',
+            message_en: 'That photo is too large. Please choose one under 300 KB and try again.'
+        });
+    }
     if (isNaN(p.price) || p.price < 0 || p.price > 1000000) {
         return res.status(400).json({ error: 'Invalid price range' });
     }
@@ -1438,6 +1450,15 @@ app.post('/api/requests', async (req, res) => {
                 code: 'INDIVIDUAL_ONLY',
                 message_ar: 'الطلبات متاحة للحسابات الفردية بس. حساب المحل بيستقبل الطلبات ويرد عليها.',
                 message_en: 'Requests are for individual accounts. Shop accounts answer requests instead.'
+            });
+        }
+
+        if (String(image || '').length > MAX_IMAGE_CHARS) {
+            return res.status(413).json({
+                error: 'Image too large',
+                code: 'IMAGE_TOO_LARGE',
+                message_ar: 'الصورة كبيرة أوي. اختار صورة أصغر (أقل من 300 كيلوبايت) وجرب تاني.',
+                message_en: 'That photo is too large. Please choose one under 300 KB and try again.'
             });
         }
 
