@@ -1554,6 +1554,24 @@ function compressImage(base64Str, maxWidth = 800, quality = 0.7) {
 }
 
 // --- Product Rendering ---
+
+// --- Search: matches Arabic and English names, category, place and seller; every typed word must match; Arabic spelling variants are treated alike ---
+function normalizeSearch(text) {
+    return String(text || '').toLowerCase()
+        .replace(/[\u064B-\u0652\u0640]/g, '')
+        .replace(/[\u0623\u0625\u0622]/g, '\u0627')
+        .replace(/\u0649/g, '\u064A')
+        .replace(/\u0629/g, '\u0647')
+        .replace(/\s+/g, ' ').trim();
+}
+function productMatchesQuery(p, query) {
+    const words = normalizeSearch(query).split(' ').filter(Boolean);
+    if (!words.length) return true;
+    const hay = normalizeSearch([p.name_en, p.name_ar, p.category, translations.ar['cat_' + p.category], translations.en['cat_' + p.category], p.location, p.seller_name].join(' '));
+    return words.every(w => hay.includes(w));
+}
+window.productMatchesQuery = productMatchesQuery;
+
 function renderProducts(filterQuery = '', category = 'all') {
     if (!el.productsGrid) return;
     
@@ -1571,8 +1589,7 @@ function renderProducts(filterQuery = '', category = 'all') {
     el.productsGrid.innerHTML = '';
     
     let filtered = products.filter(p => {
-        const name = currentLang === 'en' ? p.name_en : p.name_ar;
-        const matchesSearch = name.toLowerCase().includes(filterQuery.toLowerCase());
+        const matchesSearch = productMatchesQuery(p, filterQuery);
         const matchesCategory = category === 'all' || p.category === category;
         return matchesSearch && matchesCategory;
     });
@@ -2368,10 +2385,7 @@ function handleSearch(input, suggestionsBox) {
         return;
     }
 
-    const matches = products.filter(p => {
-        const name = currentLang === 'en' ? p.name_en : p.name_ar;
-        return name.toLowerCase().includes(query.toLowerCase());
-    }).slice(0, 5);
+    const matches = products.filter(p => productMatchesQuery(p, query)).slice(0, 5);
 
     if (matches.length > 0) {
         suggestionsBox.innerHTML = matches.map(p => {

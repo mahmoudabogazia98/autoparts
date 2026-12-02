@@ -503,16 +503,35 @@
                 } catch (err) { /* ignore */ }
             }
 
-            async function loadThread() {
-                if (!openUserId || menuEl) return;
+            let threadSeq = 0, threadUser = null, lastGoodThread = false;
+            function showThreadError(show) {
+                let bar = document.getElementById('threadError');
+                if (!bar) {
+                    bar = document.createElement('div');
+                    bar.id = 'threadError';
+                    bar.className = 'thread-error';
+                    el('threadMessages').parentNode.insertBefore(bar, el('threadMessages'));
+                    bar.addEventListener('click', (e) => { if (e.target.id === 'threadRetry') loadThread(true); });
+                }
+                bar.style.display = show ? 'flex' : 'none';
+                bar.innerHTML = show ? '<span>' + (lastGoodThread ? t('Could not refresh. Showing the last loaded messages.', 'مقدرتش أحدّث. بعرض آخر رسائل اتحمّلت.') : t('Could not load this conversation.', 'مقدرتش أحمّل المحادثة دي.')) + '</span><button type="button" id="threadRetry" class="btn btn-outline">' + t('Retry', 'إعادة المحاولة') + '</button>' : '';
+            }
+            async function loadThread(force) {
+                if (!openUserId || (menuEl && !force)) return;
+                const seq = ++threadSeq, who = openUserId;
+                if (threadUser !== who) { lastGoodThread = false; threadUser = who; }
                 try {
-                    const res = await fetch(API_URL + '/messages/' + openUserId);
-                    if (!res.ok) return;
+                    const res = await fetch(API_URL + '/messages/' + who);
+                    if (seq !== threadSeq || who !== openUserId) return; // an older answer must not replace a newer one
+                    if (!res.ok) { showThreadError(true); return; }
                     const data = await res.json();
+                    if (!data || !Array.isArray(data.messages) || !data.user) { showThreadError(true); return; }
+                    showThreadError(false);
+                    lastGoodThread = true;
                     renderThread(data);
                     loadDeals();
                     if (window.refreshUnreadBadge) window.refreshUnreadBadge();
-                } catch (err) { /* ignore */ }
+                } catch (err) { if (seq === threadSeq) showThreadError(true); }
             }
 
             document.addEventListener('DOMContentLoaded', () => {

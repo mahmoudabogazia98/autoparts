@@ -4786,3 +4786,9 @@ body.dark-mode .bubble.out, [data-theme="dark"] .bubble.out { background: #16653
 .msg-menu button.danger { color: #dc2626; }
 .bubble-quote { margin-bottom: 4px; padding: 4px 8px; border-radius: 8px; background: rgba(0,0,0,0.06); border-inline-start: 3px solid #16a34a; font-size: 0.8rem; cursor: pointer; max-height: 3.2em; overflow: hidden; }
 .bubble-row.flash .bubble { box-shadow: 0 0 0 3px rgba(9,132,227,0.45); }
+
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.analytics-table td, .analytics-table th { word-break: break-word; }
+.thread-error { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; background: #fef3c7; color: #78350f; font-size: 0.85rem; }
+.thread-error .btn { padding: 4px 10px; font-size: 0.82rem; }
+.analytics-card .num { overflow-wrap: anywhere; }

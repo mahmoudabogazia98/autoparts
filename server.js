@@ -357,6 +357,7 @@ const initializeDB = async () => {
                 body TEXT,
                 actor_id INT NOT NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                is_test TINYINT(1) NOT NULL DEFAULT 0,
                 INDEX idx_hist_pair (sender_id, recipient_id),
                 INDEX idx_hist_message (message_id)
             )
@@ -502,6 +503,19 @@ const initializeDB = async () => {
         }
 
         // Migration: soft-hide flag for requests (lets us hide a row without deleting it)
+        // Protected copy of every message: add the test flag if missing, then copy messages that have no copy yet
+        try { await connection.query('ALTER TABLE message_history ADD COLUMN is_test TINYINT(1) NOT NULL DEFAULT 0'); } catch (e) { /* already there */ }
+        try {
+            const [bf] = await connection.query(`
+                INSERT INTO message_history (message_id, sender_id, recipient_id, kind, body, actor_id, created_at, is_test)
+                SELECT m.id, m.sender_id, m.recipient_id, 'original', m.body, m.sender_id, m.created_at,
+                       (su.email LIKE 'test.%@example.com' AND ru.email LIKE 'test.%@example.com')
+                FROM messages m JOIN users su ON su.id = m.sender_id JOIN users ru ON ru.id = m.recipient_id
+                WHERE m.deleted_at IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM message_history h WHERE h.message_id = m.id AND h.kind = 'original')`);
+            if (bf.affectedRows) console.log('[Migration] Protected copy created for ' + bf.affectedRows + ' existing messages');
+        } catch (e) { console.log('[Migration] message_history backfill:', e.message); }
+
         try {
             await connection.query("ALTER TABLE requests ADD COLUMN status VARCHAR(20) DEFAULT 'visible'");
             console.log('[Migration] Added requests.status column');
@@ -1065,6 +1079,8 @@ app.put('/api/users/:id', (req, res) => {
 const PRODUCTS_TTL_MS = 5000;
 const PRODUCTS_STALE_MS = 120000;
 const productsCache = { data: null, at: 0, inflight: null, gen: 0 };
+// Personal data must never be cached by browsers or CDNs; the public products list sets its own header below.
+app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 // Any successful change (listing, sold, delete, verification, rating, account type...) drops the cache.
 app.use('/api', (req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'OPTIONS') {
@@ -1588,8 +1604,17 @@ app.post('/api/messages', requireAuth, (req, res) => {
         const doInsert = () => db.query(
             'INSERT INTO messages (sender_id, recipient_id, body, product_id, reply_to_id) VALUES (?, ?, ?, ?, ?)',
             [req.userId, recipientId, body, productId, replyToId],
-            (insertErr, result) => {
+            async (insertErr, result) => {
                 if (insertErr) return res.status(500).json({ error: insertErr.message });
+                // Every message gets a protected copy; if the copy cannot be written the message is not sent
+                try {
+                    const isTest = await pairIsTest(req.userId, recipientId);
+                    await db.promise().query('INSERT INTO message_history (message_id, sender_id, recipient_id, kind, body, actor_id, is_test) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                        [result.insertId, req.userId, recipientId, 'original', body, req.userId, isTest ? 1 : 0]);
+                } catch (histErr) {
+                    db.query('DELETE FROM messages WHERE id = ?', [result.insertId], () => {});
+                    return res.status(500).json({ error: 'Message could not be saved safely, try again' });
+                }
                 res.status(201).json({ message: 'Message sent', id: result.insertId });
             }
         );
@@ -1638,8 +1663,8 @@ app.put('/api/messages/:id', requireAuth, async (req, res) => {
         if (Number(m.sender_id) !== Number(req.userId)) return res.status(403).json({ error: 'You can only edit your own messages' });
         if (m.deleted_at) return res.status(409).json({ error: 'This message was deleted' });
         await keepOriginal(id, m);
-        await db.promise().query('INSERT INTO message_history (message_id, sender_id, recipient_id, kind, body, actor_id) VALUES (?, ?, ?, ?, ?, ?)',
-            [id, m.sender_id, m.recipient_id, 'edit', body, req.userId]);
+        await db.promise().query('INSERT INTO message_history (message_id, sender_id, recipient_id, kind, body, actor_id, is_test) SELECT ?, ?, ?, ?, ?, ?, COALESCE(MAX(is_test), 0) FROM message_history WHERE message_id = ?',
+            [id, m.sender_id, m.recipient_id, 'edit', body, req.userId, id]);
         await db.promise().query('UPDATE messages SET body = ?, edited_at = NOW() WHERE id = ? AND sender_id = ? AND deleted_at IS NULL', [body, id, req.userId]);
         res.json({ message: 'Message updated' });
     } catch (err) {
@@ -1647,12 +1672,20 @@ app.put('/api/messages/:id', requireAuth, async (req, res) => {
     }
 });
 
+const TEST_EMAIL = /^test\.[^@]+@example\.com$/;
+// True only when both people are test accounts (their protected copy may be purged by an admin, nobody else's)
+async function pairIsTest(a, b) {
+    const [rows] = await db.promise().query('SELECT id, email FROM users WHERE id IN (?, ?)', [a, b]);
+    return rows.length === 2 && rows.every(r => TEST_EMAIL.test(String(r.email || '')));
+}
+
 // The first time a message is changed, its original text is kept in the protected dispute copy
 async function keepOriginal(id, m) {
     const [have] = await db.promise().query("SELECT id FROM message_history WHERE message_id = ? AND kind = 'original' LIMIT 1", [id]);
     if (have.length) return;
-    await db.promise().query('INSERT INTO message_history (message_id, sender_id, recipient_id, kind, body, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [id, m.sender_id, m.recipient_id, 'original', m.body, m.sender_id, m.created_at]);
+    const isTest = await pairIsTest(m.sender_id, m.recipient_id);
+    await db.promise().query('INSERT INTO message_history (message_id, sender_id, recipient_id, kind, body, actor_id, created_at, is_test) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [id, m.sender_id, m.recipient_id, 'original', m.body, m.sender_id, m.created_at, isTest ? 1 : 0]);
 }
 
 // Delete one of my own messages: it disappears for both people and a "deleted" placeholder stays.
@@ -1667,8 +1700,8 @@ app.delete('/api/messages/:id', requireAuth, async (req, res) => {
         if (Number(m.sender_id) !== Number(req.userId)) return res.status(403).json({ error: 'You can only delete your own messages' });
         if (!m.deleted_at) {
             await keepOriginal(id, m);
-            await db.promise().query('INSERT INTO message_history (message_id, sender_id, recipient_id, kind, body, actor_id) VALUES (?, ?, ?, ?, NULL, ?)',
-                [id, m.sender_id, m.recipient_id, 'delete', req.userId]);
+            await db.promise().query('INSERT INTO message_history (message_id, sender_id, recipient_id, kind, body, actor_id, is_test) SELECT ?, ?, ?, ?, NULL, ?, COALESCE(MAX(is_test), 0) FROM message_history WHERE message_id = ?',
+                [id, m.sender_id, m.recipient_id, 'delete', req.userId, id]);
             await db.promise().query("UPDATE messages SET body = '', deleted_at = NOW() WHERE id = ? AND sender_id = ? AND deleted_at IS NULL", [id, req.userId]);
         }
         res.json({ message: 'Message deleted' });
@@ -1835,13 +1868,16 @@ app.delete('/api/admin/users/:id', (req, res) => {
     if (targetId === Number(req.userId)) {
         return res.status(400).json({ error: 'You cannot delete your own account' });
     }
-    db.query('SELECT id, role, full_name FROM users WHERE id = ?', [targetId], (err, rows) => {
+    db.query('SELECT id, role, full_name, email FROM users WHERE id = ?', [targetId], (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
         if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
         if (rows[0].role === 'admin') {
             return res.status(400).json({ error: 'Admin accounts cannot be deleted here' });
         }
         const purge = String(req.query.purge_evidence || '') === '1';
+        if (purge && !TEST_EMAIL.test(String(rows[0].email || ''))) {
+            return res.status(403).json({ error: 'Protected message copies are only purged for test accounts' });
+        }
         const afterPurge = (purged) => {
             db.query('DELETE FROM sold_history WHERE user_id = ?', [targetId], () => {
                 db.query('DELETE FROM users WHERE id = ?', [targetId], (deleteErr, result) => {
@@ -1858,7 +1894,7 @@ app.delete('/api/admin/users/:id', (req, res) => {
         db.query("SELECT COUNT(*) AS c FROM reports WHERE reporter_id = ? OR (target_type = 'user' AND target_id = ?)", [targetId, targetId], (cErr, cRows) => {
             if (cErr) return res.status(500).json({ error: cErr.message });
             if (Number(cRows[0].c) > 0) return res.status(409).json({ error: 'This person is part of a report, so the dispute copy is kept' });
-            db.query('DELETE FROM message_history WHERE sender_id = ? OR recipient_id = ?', [targetId, targetId], (pErr, pRes) => {
+            db.query('DELETE FROM message_history WHERE is_test = 1 AND (sender_id = ? OR recipient_id = ?)', [targetId, targetId], (pErr, pRes) => {
                 if (pErr) return res.status(500).json({ error: pErr.message });
                 afterPurge(pRes.affectedRows);
             });
@@ -1883,26 +1919,11 @@ app.get('/api/admin/evidence/:reportId', async (req, res) => {
              WHERE (h.sender_id = ? AND h.recipient_id = ?) OR (h.sender_id = ? AND h.recipient_id = ?)
              ORDER BY h.message_id ASC, h.id ASC LIMIT 500`, [a, b, b, a]);
         auditLog(req, 'evidence.view', 'report', reportId, 'conversation ' + a + '-' + b + ', rows ' + rows.length, () => {
-            res.json({ report_id: reportId, parties: [a, b], note: 'Only edited or deleted messages are kept here', versions: rows });
+            res.json({ report_id: reportId, parties: [a, b], note: 'Every message is kept here with its edit and delete history', versions: rows });
         });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
-});
-
-// Remove the protected copy for one person's conversations (for example leftovers of a deleted test account).
-// Refused while any report names that person as reporter or reported; every use is logged.
-app.delete('/api/admin/evidence/user/:id', (req, res) => {
-    const uid = Number(req.params.id);
-    if (!uid) return res.status(400).json({ error: 'Invalid user id' });
-    db.query("SELECT COUNT(*) AS c FROM reports WHERE reporter_id = ? OR (target_type = 'user' AND target_id = ?)", [uid, uid], (cErr, cRows) => {
-        if (cErr) return res.status(500).json({ error: cErr.message });
-        if (Number(cRows[0].c) > 0) return res.status(409).json({ error: 'This person is part of a report, so the dispute copy is kept' });
-        db.query('DELETE FROM message_history WHERE sender_id = ? OR recipient_id = ?', [uid, uid], (pErr, pRes) => {
-            if (pErr) return res.status(500).json({ error: pErr.message });
-            auditLog(req, 'evidence.purge', 'user', uid, 'rows ' + pRes.affectedRows, () => res.json({ purged: pRes.affectedRows }));
-        });
-    });
 });
 
 // Verification requests waiting for the owner, with the evidence
@@ -2289,11 +2310,6 @@ app.get('/api/profile/:id', async (req, res) => {
             [userId]
         );
 
-        const [dealCounts] = await db.promise().query(
-            "SELECT (SELECT COUNT(*) FROM deals WHERE seller_id = ? AND status = 'confirmed') AS sold, (SELECT COUNT(*) FROM deals WHERE buyer_id = ? AND status = 'confirmed') AS bought", [userId, userId]);
-        users[0].deals_sold = Number(dealCounts[0].sold);
-        users[0].deals_bought = Number(dealCounts[0].bought);
-
         const seller = summary.find(r => r.ratee_role === 'seller') || { avg_stars: null, rating_count: 0 };
         const buyer = summary.find(r => r.ratee_role === 'buyer') || { avg_stars: null, rating_count: 0 };
 
@@ -2435,8 +2451,19 @@ app.post('/api/ratings', requireAuth, async (req, res) => {
     }
 });
 
-// Sales numbers from CONFIRMED deals only (listings marked "sold" are not counted here)
+// Public numbers: totals only, no names, items or prices of individual deals
 app.get('/api/analytics/deals', async (req, res) => {
+    try {
+        const [t] = await db.promise().query("SELECT COUNT(*) AS deals, COALESCE(SUM(agreed_price),0) AS value, COALESCE(AVG(agreed_price),0) AS avg_price FROM deals WHERE status = 'confirmed'");
+        res.set('Cache-Control', 'public, max-age=30');
+        res.json({ totals: { deals: Number(t[0].deals), value: Number(t[0].value), avg_price: Number(t[0].avg_price) } });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Owner report (admin only): rankings and latest deals, from CONFIRMED deals only
+app.get('/api/admin/analytics/deals', async (req, res) => {
     try {
         const q = (sql, p) => db.promise().query(sql, p || []).then(r => r[0]);
         const [totals] = await q("SELECT COUNT(*) AS deals, COALESCE(SUM(agreed_price),0) AS value, COALESCE(AVG(agreed_price),0) AS avg_price FROM deals WHERE status = 'confirmed'");
@@ -2455,16 +2482,11 @@ app.get('/api/analytics/deals', async (req, res) => {
                     COALESCE(NULLIF(s.shop_name,''), s.full_name) AS seller_name, b.full_name AS buyer_name
              FROM deals d JOIN users s ON s.id = d.seller_id JOIN users b ON b.id = d.buyer_id
              WHERE d.status = 'confirmed' ORDER BY d.responded_at DESC, d.id DESC LIMIT 10`);
-        const perDay = await q(
-            `SELECT DATE(responded_at) AS day, COUNT(*) AS deals, SUM(agreed_price) AS value
-             FROM deals WHERE status = 'confirmed' AND responded_at > DATE_SUB(CURDATE(), INTERVAL 14 DAY)
-             GROUP BY DATE(responded_at) ORDER BY day ASC`);
         res.json({
             totals: { deals: Number(totals.deals), value: Number(totals.value), avg_price: Number(totals.avg_price), pending: Number(pending.c) },
             top_sellers: topSellers.map(r => ({ id: r.id, name: r.name, account_type: r.account_type, deals: Number(r.deals), value: Number(r.value) })),
             top_buyers: topBuyers.map(r => ({ id: r.id, name: r.name, deals: Number(r.deals), value: Number(r.value) })),
-            recent: recent.map(r => ({ id: r.id, item_name: r.item_name, agreed_price: Number(r.agreed_price), responded_at: r.responded_at, seller_name: r.seller_name, buyer_name: r.buyer_name })),
-            per_day: perDay.map(r => ({ day: r.day, deals: Number(r.deals), value: Number(r.value) }))
+            recent: recent.map(r => ({ id: r.id, item_name: r.item_name, agreed_price: Number(r.agreed_price), responded_at: r.responded_at, seller_name: r.seller_name, buyer_name: r.buyer_name }))
         });
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -2532,8 +2554,9 @@ app.delete('/api/shop-photos/:id', requireAuth, (req, res) => {
 });
 
 // --- Sales Analytics Endpoint ---
-app.get('/api/analytics/sales/:userId', async (req, res) => {
+app.get('/api/analytics/sales/:userId', requireAuth, async (req, res) => {
     const { userId } = req.params;
+    if (Number(userId) !== Number(req.userId)) return res.status(403).json({ error: 'You can only see your own sales numbers' });
     try {
         // 1. Monthly Trends (Revenue and Count)
         const monthlyQuery = `

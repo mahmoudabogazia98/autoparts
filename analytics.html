@@ -53,12 +53,17 @@
         </div>
         <h2 id="anAllTitle"></h2>
         <div class="analytics-grid" id="anCards"></div>
-        <div class="analytics-two">
-            <div><h3 id="anSellersTitle"></h3><table class="analytics-table" id="anSellers"></table></div>
-            <div><h3 id="anBuyersTitle"></h3><table class="analytics-table" id="anBuyers"></table></div>
+        <div id="anOwner" style="display:none;">
+            <h2 id="anOwnerTitle"></h2>
+            <p class="muted" id="anOwnerNote"></p>
+            <div class="analytics-grid" id="anOwnerCards"></div>
+            <div class="analytics-two">
+                <div><h3 id="anSellersTitle"></h3><div class="table-scroll"><table class="analytics-table" id="anSellers"></table></div></div>
+                <div><h3 id="anBuyersTitle"></h3><div class="table-scroll"><table class="analytics-table" id="anBuyers"></table></div></div>
+            </div>
+            <h3 id="anRecentTitle" style="margin-top:24px;"></h3>
+            <div class="table-scroll"><table class="analytics-table" id="anRecent"></table></div>
         </div>
-        <h3 id="anRecentTitle" style="margin-top:24px;"></h3>
-        <table class="analytics-table" id="anRecent"></table>
     </main>
 
     <!-- Footer -->
@@ -131,28 +136,39 @@
             const table = (head, rows) => '<tr>' + head.map(h => '<th>' + h + '</th>').join('') + '</tr>' + (rows.length ? rows.join('') : '<tr><td colspan="' + head.length + '" class="muted">' + t('No confirmed deals yet', 'لا توجد صفقات مؤكدة بعد') + '</td></tr>');
             document.addEventListener('DOMContentLoaded', async () => {
                 el('anTitle').textContent = t('Market Analytics', 'تحليلات السوق');
-                el('anNote').textContent = t('Numbers come only from deals that both people confirmed in the chat. Payment happens outside the site, and listings marked sold are not counted here.', 'الأرقام من الصفقات اللي الطرفين أكدوها في الشات بس. الدفع بيتم خارج الموقع، والإعلانات اللي اتعلّمت مباعة مش محسوبة هنا.');
-                el('anAllTitle').textContent = t('All confirmed deals', 'كل الصفقات المؤكدة');
-                el('anSellersTitle').textContent = t('Top sellers', 'أكتر البائعين مبيعًا');
-                el('anBuyersTitle').textContent = t('Top buyers', 'أكتر المشترين');
-                el('anRecentTitle').textContent = t('Latest confirmed deals', 'آخر الصفقات المؤكدة');
+                el('anNote').textContent = t('Numbers come only from deals that both people confirmed in the chat. Payment happens outside the site, and listings marked sold are not counted here. Names and prices of individual deals are private.', 'الأرقام من الصفقات اللي الطرفين أكدوها في الشات بس. الدفع بيتم خارج الموقع، والإعلانات اللي اتعلّمت مباعة مش محسوبة هنا. أسماء وأسعار الصفقات الفردية خاصة.');
+                el('anAllTitle').textContent = t('Site totals (confirmed deals)', 'إجمالي الموقع (الصفقات المؤكدة)');
                 try {
                     const res = await fetch(API_URL + '/analytics/deals');
+                    if (!res.ok) throw new Error('x');
                     const d = await res.json();
-                    el('anCards').innerHTML = card(t('Confirmed deals', 'صفقات مؤكدة'), num(d.totals.deals)) + card(t('Total value', 'إجمالي القيمة'), money(d.totals.value)) + card(t('Average deal', 'متوسط الصفقة'), money(d.totals.avg_price)) + card(t('Waiting for confirmation', 'في انتظار التأكيد'), num(d.totals.pending));
-                    el('anSellers').innerHTML = table([t('Seller', 'البائع'), t('Deals', 'الصفقات'), t('Value', 'القيمة')], d.top_sellers.map(r => '<tr><td><a href="profile.html?user=' + r.id + '">' + esc(r.name) + '</a></td><td>' + num(r.deals) + '</td><td>' + money(r.value) + '</td></tr>'));
-                    el('anBuyers').innerHTML = table([t('Buyer', 'المشتري'), t('Deals', 'الصفقات'), t('Value', 'القيمة')], d.top_buyers.map(r => '<tr><td><a href="profile.html?user=' + r.id + '">' + esc(r.name) + '</a></td><td>' + num(r.deals) + '</td><td>' + money(r.value) + '</td></tr>'));
-                    el('anRecent').innerHTML = table([t('Item', 'القطعة'), t('Seller', 'البائع'), t('Buyer', 'المشتري'), t('Price', 'السعر')], d.recent.map(r => '<tr><td>' + esc(r.item_name) + '</td><td>' + esc(r.seller_name) + '</td><td>' + esc(r.buyer_name) + '</td><td>' + money(r.agreed_price) + '</td></tr>'));
-                } catch (err) { el('anCards').innerHTML = '<p class="muted">' + t('Could not load the numbers.', 'مش قادر أحمّل الأرقام.') + '</p>'; }
+                    el('anCards').innerHTML = card(t('Confirmed deals', 'صفقات مؤكدة'), num(d.totals.deals)) + card(t('Total value', 'إجمالي القيمة'), money(d.totals.value)) + card(t('Average deal', 'متوسط الصفقة'), money(d.totals.avg_price));
+                } catch (err) { el('anCards').innerHTML = '<p class="muted">' + t('Could not load the numbers.', 'مش قادر أحمّل الأرقام.') + ' <button type="button" class="btn btn-outline" onclick="location.reload()">' + t('Retry', 'إعادة المحاولة') + '</button></p>'; }
                 try {
                     const res = await fetch(API_URL + '/analytics/deals/me');
                     if (res.ok) {
                         const m = await res.json();
                         el('anMine').style.display = 'block';
-                        el('anMineTitle').textContent = t('My numbers', 'أرقامي');
+                        el('anMineTitle').textContent = t('My numbers (only you see these)', 'أرقامي (إنت بس اللي بتشوفها)');
                         el('anMineCards').innerHTML = card(t('I sold (deals)', 'بعت (صفقات)'), num(m.sold_count)) + card(t('Sales value', 'قيمة مبيعاتي'), money(m.sold_value)) + card(t('I bought (deals)', 'اشتريت (صفقات)'), num(m.bought_count)) + card(t('Purchases value', 'قيمة مشترياتي'), money(m.bought_value));
                     }
                 } catch (err) { /* ignore */ }
+                try {
+                    const res = await fetch(API_URL + '/admin/analytics/deals');
+                    if (res.ok) {
+                        const d = await res.json();
+                        el('anOwner').style.display = 'block';
+                        el('anOwnerTitle').textContent = t('Owner report', 'تقرير المالك');
+                        el('anOwnerNote').textContent = t('Visible to the owner account only.', 'ظاهر لحساب المالك فقط.');
+                        el('anSellersTitle').textContent = t('Top sellers', 'أكتر البائعين مبيعًا');
+                        el('anBuyersTitle').textContent = t('Top buyers', 'أكتر المشترين');
+                        el('anRecentTitle').textContent = t('Latest confirmed deals', 'آخر الصفقات المؤكدة');
+                        el('anOwnerCards').innerHTML = card(t('Waiting for confirmation', 'في انتظار التأكيد'), num(d.totals.pending));
+                        el('anSellers').innerHTML = table([t('Seller', 'البائع'), t('Deals', 'الصفقات'), t('Value', 'القيمة')], d.top_sellers.map(r => '<tr><td>' + esc(r.name) + '</td><td>' + num(r.deals) + '</td><td>' + money(r.value) + '</td></tr>'));
+                        el('anBuyers').innerHTML = table([t('Buyer', 'المشتري'), t('Deals', 'الصفقات'), t('Value', 'القيمة')], d.top_buyers.map(r => '<tr><td>' + esc(r.name) + '</td><td>' + num(r.deals) + '</td><td>' + money(r.value) + '</td></tr>'));
+                        el('anRecent').innerHTML = table([t('Item', 'القطعة'), t('Seller', 'البائع'), t('Buyer', 'المشتري'), t('Price', 'السعر')], d.recent.map(r => '<tr><td>' + esc(r.item_name) + '</td><td>' + esc(r.seller_name) + '</td><td>' + esc(r.buyer_name) + '</td><td>' + money(r.agreed_price) + '</td></tr>'));
+                    }
+                } catch (err) { /* not the owner */ }
                 const langBtn = document.getElementById('langToggle');
                 if (langBtn) langBtn.addEventListener('click', () => setTimeout(() => window.location.reload(), 150));
             });
