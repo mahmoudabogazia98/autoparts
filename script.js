@@ -1886,28 +1886,64 @@ function renderRealStats() {
 }
 
 const PRODUCT_CATEGORIES = ['all', 'engine', 'lighting', 'brakes', 'suspension', 'body'];
+const CATEGORY_ICONS = {
+    all: 'fa-layer-group',
+    engine: 'fa-gears',
+    lighting: 'fa-lightbulb',
+    brakes: 'fa-circle-stop',
+    suspension: 'fa-arrows-up-down',
+    body: 'fa-car-side'
+};
+// The chosen category survives a language switch, a search and a data refresh
+let activeCategory = 'all';
 
-function renderCategoryRow() {
-    const row = document.getElementById('categoryRow');
-    if (!row || row.dataset.built) return;
-    row.dataset.built = '1';
-    row.innerHTML = PRODUCT_CATEGORIES.map(cat => {
-        const label = translations[currentLang]['cat_' + cat] || cat;
-        return '<button type="button" class="category-chip' + (cat === 'all' ? ' active' : '') + '" data-cat="' + cat + '" role="tab" aria-selected="' + (cat === 'all') + '">' + label + '</button>';
-    }).join('');
-    row.querySelectorAll('.category-chip').forEach(btn => {
-        btn.addEventListener('click', () => {
-            row.querySelectorAll('.category-chip').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
-            btn.classList.add('active');
-            btn.setAttribute('aria-selected', 'true');
-            const grid = document.getElementById('productsGrid');
-            if (grid) renderProducts('', btn.dataset.cat);
-            if (grid) grid.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        });
+function categoryCount(cat) {
+    if (!Array.isArray(products)) return 0;
+    if (cat === 'all') return products.length;
+    return products.filter(p => p.category === cat).length;
+}
+
+function updateCategoryCounts() {
+    document.querySelectorAll('#categoryRow .chip-count').forEach(span => {
+        span.textContent = localizeDigits(categoryCount(span.dataset.count));
     });
 }
 
-function renderProducts(filterQuery = '', category = 'all') {
+function renderCategoryRow() {
+    const row = document.getElementById('categoryRow');
+    if (!row) return;
+    if (!row.dataset.built) {
+        row.dataset.built = '1';
+        row.innerHTML = PRODUCT_CATEGORIES.map(cat => {
+            const label = translations[currentLang]['cat_' + cat] || cat;
+            const icon = CATEGORY_ICONS[cat] || 'fa-tag';
+            const on = cat === activeCategory;
+            return '<button type="button" class="category-chip' + (on ? ' active' : '') + '" data-cat="' + cat + '" role="tab" aria-selected="' + on + '">'
+                + '<i class="fas ' + icon + '" aria-hidden="true"></i>'
+                + '<span class="chip-label" data-i18n="cat_' + cat + '">' + label + '</span>'
+                + '<span class="chip-count" data-count="' + cat + '"></span>'
+                + '</button>';
+        }).join('');
+        row.querySelectorAll('.category-chip').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const cat = btn.dataset.cat;
+                activeCategory = cat;
+                row.querySelectorAll('.category-chip').forEach(b => {
+                    const on = b.dataset.cat === cat;
+                    b.classList.toggle('active', on);
+                    b.setAttribute('aria-selected', on ? 'true' : 'false');
+                });
+                const grid = document.getElementById('productsGrid');
+                if (grid) renderProducts('', cat);
+                if (grid) grid.scrollIntoView({ block: 'start', behavior: 'smooth' });
+            });
+        });
+    }
+    updateCategoryCounts();
+}
+
+function renderProducts(filterQuery = '', category = activeCategory) {
+    activeCategory = category;
     renderCategoryRow();
     if (!el.productsGrid) return;
     renderRealStats();
