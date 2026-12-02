@@ -684,6 +684,7 @@ window.addEventListener('storage', (e) => {
 const originalUpdateAuthUI = updateAuthUI;
 updateAuthUI = function() {
     originalUpdateAuthUI();
+    applyRoleUi();
     if (currentUser) {
         syncUserLimit();
     } else {
@@ -778,6 +779,88 @@ async function reportTarget(targetType, targetId) {
 window.reportTarget = reportTarget;
 
 window.openProductDetail = openProductDetail;
+
+// Role rules: individuals post part requests, shops post listings.
+function roleNoteFor(kind) {
+    if (kind === 'individual_no_listings') {
+        return currentLang === 'en'
+            ? 'Your account is an individual, so listing parts on the home page is for shop accounts. You can post a part request instead and sellers will reply to you.'
+            : '\u062d\u0633\u0627\u0628\u0643 \u0645\u0633\u062c\u0644 \u0643\u0641\u0631\u062f\u060c \u0641\u0631\u0641\u0639 \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a \u0641\u064a \u0627\u0644\u0647\u0648\u0645 \u0645\u062a\u0627\u062d \u0644\u062d\u0633\u0627\u0628\u0627\u062a \u0627\u0644\u0645\u062d\u0644\u0627\u062a \u0628\u0633. \u062a\u0642\u062f\u0631 \u062a\u0646\u0634\u0631 \u0637\u0644\u0628 \u0642\u0637\u0639\u0629 \u0648\u0627\u0644\u0628\u0627\u0626\u0639\u064a\u0646 \u0647\u064a\u0631\u062f\u0648\u0627 \u0639\u0644\u064a\u0643.';
+    }
+    return currentLang === 'en'
+        ? 'Your account is a shop, so posting part requests is for individual accounts. Add your listings and answer the customer requests instead.'
+        : '\u062d\u0633\u0627\u0628\u0643 \u0645\u0633\u062c\u0644 \u0643\u0645\u062d\u0644\u060c \u0641\u0646\u0634\u0631 \u0627\u0644\u0637\u0644\u0628\u0627\u062a \u0645\u062a\u0627\u062d \u0644\u062d\u0633\u0627\u0628\u0627\u062a \u0627\u0644\u0623\u0641\u0631\u0627\u062f \u0628\u0633. \u0646\u0632\u0644 \u0645\u0646\u062a\u062c\u0627\u062a\u0643 \u0648\u0627\u0633\u062a\u0642\u0628\u0644 \u0637\u0644\u0628\u0627\u062a \u0627\u0644\u0639\u0645\u0644\u0627\u0621.';
+}
+
+function applyRoleUi() {
+    const signedIn = !!(currentUser && currentUser.id);
+    const isShop = !!(currentUser && currentUser.account_type === 'shop');
+    const path = window.location.pathname;
+
+    // Guests keep the normal buttons: the rule is about account type, not about being signed out
+    if (!signedIn) {
+        ['openUploadBtnHome', 'openUploadBtn', 'openRequestModal'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.style.display = '';
+        });
+        ['individual_no_listings_home', 'individual_no_listings', 'shop_no_requests'].forEach((kind) => {
+            const n = document.getElementById('roleNote-' + kind);
+            if (n) n.remove();
+        });
+        return;
+    }
+
+    const dropNote = (kind) => {
+        const n = document.getElementById('roleNote-' + kind);
+        if (n) n.remove();
+    };
+    const placeNote = (anchor, kind) => {
+        dropNote(kind);
+        if (!anchor || !anchor.parentNode) return;
+        const note = document.createElement('div');
+        note.id = 'roleNote-' + kind;
+        note.setAttribute('dir', currentLang === 'en' ? 'ltr' : 'rtl');
+        note.style.cssText = 'margin:10px 0;padding:10px 14px;border-radius:12px;font-size:13px;line-height:1.7;'
+            + 'background:var(--card-bg);color:var(--secondary-color);border:1px solid var(--border-color);';
+        note.textContent = roleNoteFor(kind);
+        anchor.parentNode.insertBefore(note, anchor.nextSibling);
+    };
+
+    // Home page upload button belongs to shops only
+    const homeBtn = document.getElementById('openUploadBtnHome');
+    const homeBadge = document.getElementById('homeUploadLimit');
+    if (homeBtn) {
+        homeBtn.style.display = isShop ? '' : 'none';
+        if (homeBadge && !isShop) homeBadge.style.display = 'none';
+        if (isShop) dropNote('individual_no_listings_home');
+        else placeNote(homeBtn, 'individual_no_listings_home');
+    }
+
+    // Dashboard upload entry belongs to shops only
+    if (path.includes('dashboard.html')) {
+        const uploadBtn = document.getElementById('openUploadBtn');
+        const limitBadge = document.getElementById('dashboardUploadLimit');
+        if (uploadBtn) {
+            uploadBtn.style.display = isShop ? '' : 'none';
+            if (limitBadge && !isShop) limitBadge.style.display = 'none';
+            if (isShop) dropNote('individual_no_listings');
+            else placeNote(uploadBtn, 'individual_no_listings');
+        }
+    }
+
+    // Posting a request belongs to individuals only
+    if (path.includes('requests.html')) {
+        const postBtn = document.getElementById('openRequestModal');
+        const reqLimit = document.getElementById('requestLimitBox');
+        if (postBtn) {
+            postBtn.style.display = isShop ? 'none' : '';
+            if (reqLimit && isShop) reqLimit.style.display = 'none';
+            if (isShop) placeNote(postBtn, 'shop_no_requests');
+            else dropNote('shop_no_requests');
+        }
+    }
+}
+window.applyRoleUi = applyRoleUi;
 
 async function init() {
     // The dashboard is for signed-in users only: send visitors to the login page
