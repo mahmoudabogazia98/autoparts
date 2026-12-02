@@ -837,7 +837,7 @@ app.get('/api/users/me/:id', async (req, res) => {
     
     try {
         const [rows] = await db.promise().query(
-            'SELECT id, full_name, email, profile_image, bio, phone, address, total_sold, upload_count_today, last_upload_date FROM users WHERE id = ?',
+            'SELECT id, full_name, email, profile_image, bio, phone, address, account_type, total_sold, upload_count_today, last_upload_date FROM users WHERE id = ?',
             [userId]
         );
         
@@ -997,6 +997,7 @@ app.post('/api/login', requireSessionsReady, authRateLimiter, (req, res) => {
                     upload_count_today: user.upload_count_today,
                     last_upload_date: user.last_upload_date,
                     role: user.role || 'user',
+                    account_type: user.account_type || 'individual',
                     verified: user.verified ? 1 : 0
                 } 
             });
@@ -1067,7 +1068,7 @@ app.put('/api/users/:id', (req, res) => {
             }
             
             // Return fresh data (including address from registration)
-            db.query('SELECT id, full_name, email, profile_image, bio, phone, address, total_sold, upload_count_today, last_upload_date FROM users WHERE id = ?', [userId], (err, userRows) => {
+            db.query('SELECT id, full_name, email, profile_image, bio, phone, address, account_type, total_sold, upload_count_today, last_upload_date FROM users WHERE id = ?', [userId], (err, userRows) => {
                 if (err) return res.status(500).json({ error: err.message });
                 res.json({ message: 'Profile updated successfully', user: userRows[0] });
             });
@@ -1171,6 +1172,21 @@ app.put('/api/users/:id/password', requireAuth, async (req, res) => {
 app.post('/api/products', async (req, res) => {
     const p = req.body;
     const userId = req.userId;
+    // Listings are for shops only; individuals post requests instead.
+    try {
+        const [typeRows] = await db.promise().query('SELECT account_type FROM users WHERE id = ?', [userId]);
+        const accountType = (typeRows[0] && typeRows[0].account_type) || 'individual';
+        if (accountType !== 'shop') {
+            return res.status(403).json({
+                error: 'Listings are for shop accounts',
+                code: 'SHOP_ONLY',
+                message_ar: 'الإعلانات متاحة لحسابات المحلات بس. لو عندك محل أو ورشة، حوّل نوع الحساب لمحل الأول.',
+                message_en: 'Listings are for shop accounts. If you own a shop or workshop, switch your account type to shop first.'
+            });
+        }
+    } catch (typeErr) {
+        console.error('[PRODUCT TYPE CHECK]', typeErr.message);
+    }
     const today = new Date().toLocaleDateString('en-CA');
 
     // Basic Input Validation
@@ -1411,6 +1427,17 @@ app.post('/api/requests', async (req, res) => {
     try {
         const { part_name, details, category, phone, image } = req.body;
         const userId = req.userId;
+
+        // Requests are for individual accounts; shops answer them instead.
+        const [typeRows] = await db.promise().query('SELECT account_type FROM users WHERE id = ?', [userId]);
+        if (((typeRows[0] && typeRows[0].account_type) || 'individual') === 'shop') {
+            return res.status(403).json({
+                error: 'Requests are for individual accounts',
+                code: 'INDIVIDUAL_ONLY',
+                message_ar: 'الطلبات متاحة للحسابات الفردية بس. حساب المحل بيستقبل الطلبات ويرد عليها.',
+                message_en: 'Requests are for individual accounts. Shop accounts answer requests instead.'
+            });
+        }
 
         if (!userId || !part_name || !phone || !image) {
             return res.status(400).json({ error: 'Missing required fields (Image is mandatory)' });

@@ -8,8 +8,8 @@ const translations = {
     en: {
         nav_brand: "AutoParts Hub",
         acct_type_label: "Account type",
-        acct_individual_opt: "Individual - selling my own parts",
-        acct_shop_opt: "Shop / workshop",
+        acct_individual_opt: "Individual",
+        acct_shop_opt: "Shop",
         shop_name_label: "Shop or workshop name",
         shop_name_ph: "e.g. Al-Naggar Auto Parts Center",
         auth_login_b1: "Search for any part fast",
@@ -219,8 +219,8 @@ const translations = {
     ar: {
         nav_brand: "مركز قطع الغيار",
         acct_type_label: "نوع الحساب",
-        acct_individual_opt: "فرد - ببيع قطع غيار خاصة بيا",
-        acct_shop_opt: "محل / ورشة",
+        acct_individual_opt: "فرد",
+        acct_shop_opt: "محل",
         shop_name_label: "اسم المحل أو الورشة",
         shop_name_ph: "مثال: مركز النجار لقطع الغيار",
         auth_login_b1: "ابحث عن أي قطعة بسرعة",
