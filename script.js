@@ -887,19 +887,6 @@ function fixGlobalDOM() {
         document.body.insertAdjacentHTML('beforeend', loaderHTML);
     }
 
-    // Keep the floating assistant out of the way while the page is being scrolled on phones
-    (function () {
-        const box = document.getElementById('chatbotContainer');
-        if (!box) return;
-        let timer = null;
-        const phone = () => window.matchMedia('(max-width: 480px)').matches;
-        window.addEventListener('scroll', () => {
-            if (phone()) box.classList.add('is-scrolling');
-            clearTimeout(timer);
-            timer = setTimeout(() => box.classList.remove('is-scrolling'), 650);
-        }, { passive: true });
-    })();
-
     // 3. Inject Chatbot UI
     if (!document.getElementById('chatbotContainer')) {
         const chatbotHTML = `
