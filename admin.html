@@ -357,9 +357,15 @@
                     return `<tr>
                         <td>${v.id}</td>
                         <td>${v.user_name || ('#' + v.user_id)}<br><span class="muted">${v.user_email || ''}</span></td>
-                        <td>${v.shop_name || '-'}<br><span class="muted">${v.location || ''}</span></td>
+                        <td>${v.shop_name || '-'}<br><span class="muted">${v.location || ''}</span>${v.id_number ? '<br><span class="muted">' + t('ID no.', 'رقم البطاقة') + ': ' + num(v.id_number) + '</span>' : ''}${v.id_name ? '<br><span class="muted">' + t('Name on card', 'الاسم في البطاقة') + ': ' + v.id_name + '</span>' : ''}</td>
                         <td>${v.shop_phone || '-'}</td>
-                        <td><a href="${v.sign_image}" target="_blank" rel="noopener"><img src="${v.sign_image}" alt="" style="width:90px; height:70px; object-fit:cover; border-radius:8px;"></a>${v.back_image ? '<br><a href="' + v.back_image + '" target="_blank" rel="noopener"><img src="' + v.back_image + '" alt="" style="width:90px; height:70px; object-fit:cover; border-radius:8px; margin-top:6px;"></a>' : ''}</td>
+                        <td>
+                            <div class="admin-verif-photos">
+                                <a href="${v.sign_image}" target="_blank" rel="noopener" title="${t('Shop sign', 'لافتة المحل')}"><img src="${v.sign_image}" alt=""><span>${t('Sign', 'اللافتة')}</span></a>
+                                ${v.id_front_image ? '<a href="' + v.id_front_image + '" target="_blank" rel="noopener" title="' + t('ID front', 'وش البطاقة') + '"><img src="' + v.id_front_image + '" alt=""><span>' + t('ID front', 'وش البطاقة') + '</span></a>' : ''}
+                                ${v.back_image ? '<a href="' + v.back_image + '" target="_blank" rel="noopener" title="' + t('ID back', 'ظهر البطاقة') + '"><img src="' + v.back_image + '" alt=""><span>' + t('ID back', 'ظهر البطاقة') + '</span></a>' : ''}
+                            </div>
+                        </td>
                         <td><span class="admin-status ${v.status}">${v.status}</span>${v.reject_reason ? '<br><span class="muted">' + v.reject_reason + '</span>' : ''}</td>
                         <td>${fmtDateTime(v.created_at)}</td>
                         <td>${pending ? `
@@ -371,7 +377,7 @@
                 el('verificationsTable').innerHTML = `
                     <thead><tr>
                         <th>#</th><th>${t('Seller', 'البائع')}</th><th>${t('Shop', 'المحل')}</th><th>${t('Shop phone', 'تليفون المحل')}</th>
-                        <th>${t('Photo', 'الصورة')}</th><th>${t('Status', 'الحالة')}</th><th>${t('Requested', 'تاريخ الطلب')}</th><th>${t('Review', 'مراجعة')}</th>
+                        <th>${t('Photos', 'الصور')}</th><th>${t('Status', 'الحالة')}</th><th>${t('Requested', 'تاريخ الطلب')}</th><th>${t('Review', 'مراجعة')}</th>
                     </tr></thead>
                     <tbody>${body || '<tr><td colspan="8" class="muted">' + t('No requests', 'لا يوجد طلبات') + '</td></tr>'}</tbody>`;
             }

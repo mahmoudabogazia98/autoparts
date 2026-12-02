@@ -585,7 +585,10 @@ const initializeDB = async () => {
             ["ALTER TABLE users ADD COLUMN is_suspended TINYINT(1) DEFAULT 0", 'users.is_suspended'],
             ["ALTER TABLE users ADD COLUMN shop_name VARCHAR(255) DEFAULT NULL", 'users.shop_name'],
             ["ALTER TABLE users ADD COLUMN account_type VARCHAR(20) DEFAULT 'individual'", 'users.account_type'],
-            ["ALTER TABLE verification_requests ADD COLUMN back_image LONGTEXT NULL", 'verification_requests.back_image']
+            ["ALTER TABLE verification_requests ADD COLUMN back_image LONGTEXT NULL", 'verification_requests.back_image'],
+            ["ALTER TABLE verification_requests ADD COLUMN id_front_image LONGTEXT NULL", 'verification_requests.id_front_image'],
+            ["ALTER TABLE verification_requests ADD COLUMN id_number VARCHAR(30) NULL", 'verification_requests.id_number'],
+            ["ALTER TABLE verification_requests ADD COLUMN id_name VARCHAR(255) NULL", 'verification_requests.id_name']
         ];
         for (const [sql, label] of columnMigrations) {
             try {
@@ -2553,8 +2556,30 @@ app.post('/api/verification-request', requireAuth, (req, res) => {
     const location = String(req.body.location || '').trim();
 
     const backImage = String(req.body.back_image || '');
+    const idFrontImage = String(req.body.id_front_image || '');
+    const idNumber = String(req.body.id_number || '').replace(/\s+/g, '');
+    const idName = String(req.body.id_name || '').trim().slice(0, 255);
+
     if (!shopName || !signImage || !shopPhone) {
         return res.status(400).json({ error: 'A name, a photo and a phone number are required' });
+    }
+    if (idFrontImage && (idFrontImage.length < 100 || !/^data:image\//.test(idFrontImage))) {
+        return res.status(400).json({ error: 'The national ID photo could not be read. Please upload a JPG or PNG image.' });
+    }
+    if (idFrontImage.length > MAX_IMAGE_CHARS) {
+        return res.status(413).json({
+            error: 'Image too large',
+            code: 'IMAGE_TOO_LARGE',
+            message_ar: 'الصورة كبيرة أوي. اختار صورة أصغر (أقل من 300 كيلوبايت) وجرب تاني.',
+            message_en: 'That photo is too large. Please choose one under 300 KB and try again.'
+        });
+    }
+    if (idNumber && !/^[0-9]{14}$/.test(idNumber)) {
+        return res.status(400).json({
+            error: 'National ID must be 14 digits',
+            message_ar: 'رقم البطاقة القومية لازم يكون ١٤ رقم من غير حروف.',
+            message_en: 'The national ID number must be 14 digits.'
+        });
     }
     if (backImage && (backImage.length < 100 || !/^data:image\//.test(backImage))) {
         return res.status(400).json({ error: 'The second photo could not be read. Please upload a JPG or PNG image.' });
@@ -2579,14 +2604,26 @@ app.post('/api/verification-request', requireAuth, (req, res) => {
         });
     }
 
+    db.query('SELECT account_type FROM users WHERE id = ?', [req.userId], (typeErr, typeRows) => {
+    if (typeErr) return res.status(500).json({ error: typeErr.message });
+    const isShopAccount = String((typeRows[0] || {}).account_type || '') === 'shop';
+    // A shop proves ownership with the owner's national ID, not just a photo of the shop sign
+    if (isShopAccount && (!idFrontImage || !backImage || !idNumber || !idName)) {
+        return res.status(400).json({
+            error: 'Shop verification needs the owner national ID: front photo, back photo, the ID number and the name on the card',
+            code: 'ID_REQUIRED',
+            message_ar: 'توثيق المحل محتاج بطاقة الرقم القومي للمالك: صورة الوش، صورة الظهر، رقم البطاقة، والاسم زي ما هو مكتوب فيها.',
+            message_en: 'Shop verification needs the owner national ID: front photo, back photo, the ID number and the name on the card.'
+        });
+    }
     db.query("SELECT id FROM verification_requests WHERE user_id = ? AND status = 'pending' LIMIT 1", [req.userId], (err, pending) => {
         if (err) return res.status(500).json({ error: err.message });
         if (pending.length) {
             return res.status(409).json({ error: 'You already have a verification request waiting for review' });
         }
         db.query(
-            'INSERT INTO verification_requests (user_id, shop_name, sign_image, back_image, shop_phone, location, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
-            [req.userId, shopName, signImage, backImage || null, shopPhone, location || null, 'pending'],
+            'INSERT INTO verification_requests (user_id, shop_name, sign_image, back_image, id_front_image, id_number, id_name, shop_phone, location, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [req.userId, shopName, signImage, backImage || null, idFrontImage || null, idNumber || null, idName || null, shopPhone, location || null, 'pending'],
             (insertErr, result) => {
                 if (insertErr) return res.status(500).json({ error: insertErr.message });
                 db.query(
@@ -2597,6 +2634,7 @@ app.post('/api/verification-request', requireAuth, (req, res) => {
                 res.status(201).json({ message: 'Verification request sent', id: result.insertId, status: 'pending' });
             }
         );
+    });
     });
 });
 

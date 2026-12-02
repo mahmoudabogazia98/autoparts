@@ -684,15 +684,58 @@ function upgradeIcons(root) {
 }
 window.upgradeIcons = upgradeIcons;
 
+// --- File inputs ---
+// Every upload control becomes the same designed dropzone: an icon, the field name,
+// a hint, and the chosen file name. The real input stays in place, just invisible.
+function styleFileInputs(root) {
+    const scope = root || document;
+    if (!scope.querySelectorAll) return;
+    scope.querySelectorAll('input[type="file"]:not([data-drop-ready])').forEach((input) => {
+        input.setAttribute('data-drop-ready', '1');
+        const isEn = (localStorage.getItem('lang') || 'ar') === 'en';
+        const label = input.id ? document.querySelector('label[for="' + input.id + '"]') : null;
+        const title = (label && label.textContent.trim()) || (isEn ? 'Choose a photo' : 'اختار صورة');
+        if (label) label.classList.add('file-drop-source-label');
+        const wrap = document.createElement('label');
+        wrap.className = 'file-drop';
+        wrap.setAttribute('for', input.id || '');
+        input.parentNode.insertBefore(wrap, input);
+        wrap.appendChild(input);
+        const body = document.createElement('span');
+        body.className = 'file-drop-body';
+        body.innerHTML =
+            '<span class="file-drop-icon"><svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">' +
+            '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>' +
+            '</svg></span>' +
+            '<span class="file-drop-title"></span>' +
+            '<span class="file-drop-hint"></span>';
+        body.querySelector('.file-drop-title').textContent = title;
+        body.querySelector('.file-drop-hint').textContent = isEn
+            ? 'Click to choose a photo, or drop it here · JPG or PNG, under 300 KB'
+            : 'اضغط لاختيار صورة أو اسحبها هنا · JPG أو PNG، أقل من 300 كيلوبايت';
+        wrap.appendChild(body);
+        const name = document.createElement('span');
+        name.className = 'file-drop-name';
+        wrap.appendChild(name);
+        input.addEventListener('change', () => {
+            const file = input.files && input.files[0];
+            name.textContent = file ? file.name : '';
+            wrap.classList.toggle('has-file', !!file);
+        });
+    });
+}
+window.styleFileInputs = styleFileInputs;
+
 function watchIcons() {
     upgradeIcons(document);
+    styleFileInputs(document);
     const start = () => {
         if (!document.body || typeof MutationObserver === 'undefined') return;
         let queued = false;
         const obs = new MutationObserver(() => {
             if (queued) return;
             queued = true;
-            setTimeout(() => { queued = false; upgradeIcons(document); }, 120);
+            setTimeout(() => { queued = false; upgradeIcons(document); styleFileInputs(document); }, 120);
         });
         obs.observe(document.body, { childList: true, subtree: true });
     };
@@ -1093,13 +1136,25 @@ function applyVerificationCopy() {
     const signLabel = document.getElementById('verifSignLabel');
     const nameInput = document.getElementById('verifShopName');
     if (isShop) {
-        intro.textContent = 'لو عندك محل أو ورشة، ابعت صورة لافتة المحل ورقم أرضي أو رقم المحل، والمالك هيراجع الطلب ويفعّل علامة التوثيق على بروفايلك.';
+        intro.textContent = 'توثيق المحل محتاج إثبات إن المحل بتاعك: صورة لافتة المحل، وصورة بطاقة الرقم القومي للمالك (وش وظهر)، ورقم البطاقة، والاسم زي ما هو مكتوب فيها، ورقم تليفون المحل. المالك هيراجع الطلب ويفعّل علامة التوثيق على بروفايلك.';
         if (nameLabel) nameLabel.textContent = 'اسم المحل';
         if (phoneLabel) phoneLabel.textContent = 'رقم تليفون المحل (أرضي أو موبايل المحل)';
         if (signLabel) signLabel.textContent = 'صورة لافتة المحل';
         if (nameInput) nameInput.placeholder = 'مثال: مركز النجار لقطع الغيار';
         const backGroupShop = document.getElementById('verifBackGroup');
-        if (backGroupShop) backGroupShop.style.display = 'none';
+        if (backGroupShop) backGroupShop.style.display = '';
+        const backLabelShop = document.getElementById('verifBackLabel');
+        if (backLabelShop) backLabelShop.textContent = 'صورة ظهر بطاقة الرقم القومي للمالك';
+        ['verifIdNumberGroup', 'verifIdNameGroup', 'verifIdFrontGroup'].forEach(function (id) {
+            const el = document.getElementById(id);
+            if (el) el.style.display = '';
+        });
+        const idNumberInput = document.getElementById('verifIdNumber');
+        if (idNumberInput) idNumberInput.required = true;
+        const idNameInput = document.getElementById('verifIdName');
+        if (idNameInput) idNameInput.required = true;
+        const idFrontInputEl = document.getElementById('verifIdFrontInput');
+        if (idFrontInputEl) idFrontInputEl.required = true;
         const locShop = document.getElementById('verifLocationLabel');
         if (locShop) locShop.textContent = 'مكان المحل';
         const linkShop = document.getElementById('verifLinkText');
@@ -1112,6 +1167,18 @@ function applyVerificationCopy() {
         if (nameInput) nameInput.placeholder = 'مثال: محمود محمد أحمد';
         const backGroup = document.getElementById('verifBackGroup');
         if (backGroup) backGroup.style.display = '';
+        const backLabelInd = document.getElementById('verifBackLabel');
+        if (backLabelInd) backLabelInd.textContent = 'صورة بطاقة الرقم القومي (ظهر)';
+        ['verifIdNumberGroup', 'verifIdNameGroup', 'verifIdFrontGroup'].forEach(function (id) {
+            const el = document.getElementById(id);
+            if (el) el.style.display = 'none';
+        });
+        const idNumberInput = document.getElementById('verifIdNumber');
+        if (idNumberInput) idNumberInput.required = false;
+        const idNameInput = document.getElementById('verifIdName');
+        if (idNameInput) idNameInput.required = false;
+        const idFrontInputEl = document.getElementById('verifIdFrontInput');
+        if (idFrontInputEl) idFrontInputEl.required = false;
         const locLabel = document.getElementById('verifLocationLabel');
         if (locLabel) locLabel.textContent = 'المكان (المحافظة والمدينة)';
         const linkText = document.getElementById('verifLinkText');

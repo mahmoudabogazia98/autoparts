@@ -5345,3 +5345,101 @@ a.seller-info:hover .seller-avatar {
     .admin-tabs { gap: 8px; }
     .admin-tab { padding: 8px 14px; font-size: 0.84rem; }
 }
+/* --- Upload dropzones: one designed control for every file input --- */
+.file-drop {
+    position: relative;
+    display: block;
+    border: 1.5px dashed var(--border-color);
+    border-radius: 14px;
+    background: var(--bg-color);
+    padding: 18px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.file-drop:hover,
+.file-drop:focus-within {
+    border-color: var(--primary-color);
+    background: rgba(9, 132, 227, 0.05);
+    box-shadow: 0 6px 18px rgba(9, 132, 227, 0.08);
+}
+.file-drop input[type="file"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    margin: 0;
+    padding: 0;
+}
+.file-drop-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+}
+.file-drop-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: rgba(9, 132, 227, 0.1);
+    color: var(--primary-color);
+}
+.file-drop-icon svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.file-drop-title {
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: var(--text-color);
+}
+.file-drop-hint {
+    font-size: 0.8rem;
+    color: var(--secondary-color);
+    line-height: 1.6;
+}
+.file-drop-name {
+    display: none;
+    margin-top: 8px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--primary-color);
+    word-break: break-all;
+}
+.file-drop.has-file { border-style: solid; border-color: var(--primary-color); }
+.file-drop.has-file .file-drop-name { display: block; }
+.dark-mode .file-drop { background: rgba(255, 255, 255, 0.02); }
+.dark-mode .file-drop:hover, .dark-mode .file-drop:focus-within { background: rgba(56, 189, 248, 0.08); }
+@media (max-width: 600px) {
+    .file-drop { padding: 14px 12px; }
+    .file-drop-icon { width: 38px; height: 38px; }
+    .file-drop-title { font-size: 0.9rem; }
+    .file-drop-hint { font-size: 0.76rem; }
+}
+
+/* Verification photos in the owner panel */
+.admin-verif-photos { display: flex; gap: 8px; flex-wrap: wrap; }
+.admin-verif-photos a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-decoration: none;
+    color: var(--secondary-color);
+    font-size: 0.7rem;
+}
+.admin-verif-photos img { width: 86px; height: 66px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-color); }
+
+/* The dropzone shows the field name itself, so the original label is not repeated */
+.file-drop-source-label { display: none; }

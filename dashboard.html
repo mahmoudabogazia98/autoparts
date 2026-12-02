@@ -269,6 +269,19 @@
                             <input type="file" id="verifSignInput" accept="image/*" required>
                             <div id="verifSignPreview" class="image-preview-box-elegant" style="margin-top:10px;"></div>
                         </div>
+                        <div class="form-group" id="verifIdNumberGroup" style="display:none;">
+                            <label for="verifIdNumber" id="verifIdNumberLabel">رقم البطاقة القومية (١٤ رقم)</label>
+                            <input type="text" id="verifIdNumber" inputmode="numeric" maxlength="14" placeholder="مثال: 29901011234567">
+                        </div>
+                        <div class="form-group" id="verifIdNameGroup" style="display:none;">
+                            <label for="verifIdName" id="verifIdNameLabel">الاسم زي ما هو مكتوب في البطاقة</label>
+                            <input type="text" id="verifIdName" placeholder="مثال: محمود محمد أحمد">
+                        </div>
+                        <div class="form-group" id="verifIdFrontGroup" style="display:none;">
+                            <label for="verifIdFrontInput" id="verifIdFrontLabel">صورة وش البطاقة القومية</label>
+                            <input type="file" id="verifIdFrontInput" accept="image/*">
+                            <div id="verifIdFrontPreview" class="image-preview-box-elegant" style="margin-top:10px;"></div>
+                        </div>
                         <div class="form-group" id="verifBackGroup" style="display:none;">
                             <label for="verifBackInput" id="verifBackLabel">صورة بطاقة الرقم القومي (ظهر)</label>
                             <input type="file" id="verifBackInput" accept="image/*">
@@ -539,6 +552,22 @@
                 });
             }
 
+            const idFrontInput = document.getElementById('verifIdFrontInput');
+            const idFrontPreview = document.getElementById('verifIdFrontPreview');
+            let idFrontData = null;
+            if (idFrontInput) {
+                idFrontInput.addEventListener('change', function () {
+                    const file = idFrontInput.files && idFrontInput.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = function () {
+                        idFrontData = String(reader.result);
+                        idFrontPreview.innerHTML = '<img src="' + idFrontData + '" alt="" style="max-width:220px; border-radius:10px;">';
+                    };
+                    reader.readAsDataURL(file);
+                });
+            }
+
             signInput.addEventListener('change', function () {
                 const file = signInput.files && signInput.files[0];
                 if (!file) return;
@@ -588,9 +617,21 @@
                 if (!shopPhoneEl.value.trim()) { showStatus('اكتب رقم تليفون المحل.', false); shopPhoneEl.focus(); return; }
                 if (!signData) { const lbl = document.getElementById('verifSignLabel'); showStatus('لازم ترفع ' + ((lbl && lbl.textContent) || 'الصورة') + '.', false); return; }
                 if (needBack && !backData) { showStatus('لازم ترفع صورة ظهر البطاقة كمان.', false); return; }
+                const isShopAccount = !!(currentUser && currentUser.account_type === 'shop');
+                const idNumberEl = document.getElementById('verifIdNumber');
+                const idNameEl = document.getElementById('verifIdName');
+                if (isShopAccount) {
+                    const idNumber = (idNumberEl && idNumberEl.value || '').replace(/\s+/g, '');
+                    const idName = (idNameEl && idNameEl.value || '').trim();
+                    if (!idNumber || !/^[0-9]{14}$/.test(idNumber)) { showStatus('اكتب رقم البطاقة القومية ١٤ رقم.', false); if (idNumberEl) idNumberEl.focus(); return; }
+                    if (!idName) { showStatus('اكتب الاسم زي ما هو مكتوب في البطاقة.', false); if (idNameEl) idNameEl.focus(); return; }
+                    if (!idFrontData) { showStatus('لازم ترفع صورة وش البطاقة القومية.', false); return; }
+                    if (!backData) { showStatus('لازم ترفع صورة ظهر البطاقة القومية.', false); return; }
+                }
                 const TOO_BIG = 'الصورة كبيرة أوي. اختار صورة أصغر (أقل من 300 كيلوبايت) وجرب تاني.';
                 if (signData.length > 300 * 1024) { showStatus(TOO_BIG, false); return; }
                 if (backData && backData.length > 300 * 1024) { showStatus(TOO_BIG, false); return; }
+                if (idFrontData && idFrontData.length > 300 * 1024) { showStatus(TOO_BIG, false); return; }
                 const btn = document.getElementById('verifSubmitBtn');
                 btn.disabled = true;
                 try {
@@ -602,7 +643,10 @@
                             shop_phone: document.getElementById('verifShopPhone').value.trim(),
                             location: document.getElementById('verifLocation').value.trim(),
                             sign_image: signData,
-                            back_image: backData || null
+                            back_image: backData || null,
+                            id_front_image: idFrontData || null,
+                            id_number: (document.getElementById('verifIdNumber') || {}).value || null,
+                            id_name: (document.getElementById('verifIdName') || {}).value || null
                         })
                     });
                     const data = await res.json().catch(() => ({}));
