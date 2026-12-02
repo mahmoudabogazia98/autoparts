@@ -220,6 +220,29 @@
                             </label>
                             <input type="file" id="shopPhotoInput" accept="image/*" hidden>
                         </div>
+
+                        <div class="password-card" style="margin-top:28px;">
+                            <h3 data-i18n="security_title">تغيير كلمة المرور</h3>
+                            <p class="section-desc" data-i18n="security_desc">اختار كلمة مرور جديدة لحسابك. لازم تدخل كلمة المرور الحالية الأول.</p>
+                            <form id="passwordForm" class="profile-edit-grid">
+                                <div class="form-group">
+                                    <label for="currentPassword" data-i18n="current_password">كلمة المرور الحالية</label>
+                                    <input type="password" id="currentPassword" required autocomplete="current-password">
+                                </div>
+                                <div class="form-group">
+                                    <label for="newPassword" data-i18n="new_password">كلمة المرور الجديدة</label>
+                                    <input type="password" id="newPassword" required minlength="6" autocomplete="new-password">
+                                </div>
+                                <div class="form-group">
+                                    <label for="confirmNewPassword" data-i18n="confirm_new_password">تأكيد كلمة المرور الجديدة</label>
+                                    <input type="password" id="confirmNewPassword" required minlength="6" autocomplete="new-password">
+                                </div>
+                                <div id="passwordMsg" class="profile-error" style="display:none;"></div>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-primary btn-lg" data-i18n="update_password">تحديث كلمة المرور</button>
+                                </div>
+                            </form>
+                        </div>
                     </div>
                 </div>
 

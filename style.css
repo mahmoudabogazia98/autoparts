@@ -4798,3 +4798,101 @@ body.dark-mode .bubble.out, [data-theme="dark"] .bubble.out { background: #16653
 .thread-error { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; background: #fef3c7; color: #78350f; font-size: 0.85rem; }
 .thread-error .btn { padding: 4px 10px; font-size: 0.82rem; }
 .analytics-card .num { overflow-wrap: anywhere; }
+
+/* --- Spacing pass: profile and page sections (colors untouched) --- */
+.profile-card { padding: 32px; }
+.profile-card-top { gap: 28px; }
+.profile-identity { display: flex; flex-direction: column; gap: 14px; min-width: 0; flex: 1 1 320px; }
+.profile-name { margin: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; line-height: 1.35; }
+.profile-name > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.profile-bio { margin: 0; line-height: 1.7; }
+.profile-meta { margin: 0; gap: 10px 20px; }
+.profile-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0 0; }
+.profile-actions .btn { min-height: 42px; padding: 10px 18px; display: inline-flex; align-items: center; gap: 8px; justify-content: center; }
+.profile-rating-summary { display: flex; flex-wrap: wrap; gap: 12px; margin: 6px 0 0; }
+.rating-pill { padding: 8px 14px; line-height: 1.5; }
+.profile-section { margin-top: 36px; }
+.profile-section h2 { margin: 0 0 16px; }
+
+@media (max-width: 700px) {
+    .profile-card { padding: 22px 18px; }
+    .profile-card-top { flex-direction: column; align-items: center; gap: 18px; text-align: center; }
+    .profile-identity { width: 100%; align-items: center; gap: 12px; }
+    .profile-name { justify-content: center; font-size: 1.45rem; gap: 8px 10px; }
+    .profile-bio { max-width: 100%; }
+    .profile-meta { justify-content: center; }
+    .profile-actions { width: 100%; flex-direction: column; gap: 10px; }
+    .profile-actions .btn { width: 100%; }
+    .profile-rating-summary { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .rating-pill { justify-content: center; text-align: center; }
+    .profile-section { margin-top: 28px; }
+}
+
+/* --- Category filter row (home) --- */
+.category-row { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 14px; margin-bottom: 6px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.category-row::-webkit-scrollbar { display: none; }
+.category-chip { flex: 0 0 auto; padding: 9px 18px; border-radius: 999px; border: 1px solid var(--border-color); background: var(--card-bg); color: var(--text-color); font-family: inherit; font-size: 0.92rem; cursor: pointer; transition: background 0.2s, color 0.2s, border-color 0.2s; }
+.category-chip:hover { border-color: var(--primary-color); }
+.category-chip.active { background: var(--primary-color); border-color: var(--primary-color); color: #fff; font-weight: 600; }
+@media (max-width: 700px) { .category-row { gap: 8px; padding-bottom: 12px; } .category-chip { padding: 8px 15px; font-size: 0.88rem; } }
+
+/* Seller avatar on product cards */
+.seller-info {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.seller-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex: 0 0 auto;
+    border: 1.5px solid var(--border-color);
+    background: #f1f3f5;
+}
+a.seller-info {
+    text-decoration: none;
+}
+a.seller-info:hover .seller-avatar {
+    border-color: var(--primary-color);
+}
+.seller-info .seller-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Requester avatar on request cards */
+.request-requester {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    color: inherit;
+}
+.request-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex: 0 0 auto;
+    border: 1.5px solid var(--border-color);
+    background: #f1f3f5;
+}
+
+/* Change password card (dashboard) */
+.password-card {
+    border-top: 1px solid var(--border-color);
+    padding-top: 24px;
+}
+.password-card h3 {
+    margin-bottom: 6px;
+}
+.profile-success {
+    color: #1a7f37;
+    font-weight: 600;
+    padding: 8px 0;
+}
+

@@ -310,6 +310,13 @@
                 }
             }
 
+            function openRequestChat(userId, partName) {
+                const draft = currentLang === 'ar'
+                    ? `بخصوص طلبك لقطعة: ${partName}، أنا عندي القطعة دي ومتاحة.`
+                    : `Regarding your request for: ${partName}, I have this part available.`;
+                window.location.href = 'messages.html?user=' + encodeURIComponent(userId) + '&draft=' + encodeURIComponent(draft);
+            }
+
             function renderRequests() {
                 const category = catFilter.value;
                 const query = searchInput.value.toLowerCase();
@@ -367,8 +374,10 @@
 
                             <div class="request-meta">
                                 <div class="meta-item">
-                                    <i class="fas fa-user"></i>
-                                    <span>${sanitizeHTML(r.requester_name)}</span>
+                                    <a class="request-requester" href="${r.user_id ? `profile.html?user=${r.user_id}` : '#'}"${r.user_id ? '' : ' onclick="return false;"'}>
+                                        <img class="request-avatar" src="${r.requester_image || 'https://via.placeholder.com/64?text=%20'}" alt="${sanitizeHTML(r.requester_name)}" loading="lazy" onerror="this.src='https://via.placeholder.com/64?text=%20'">
+                                        <span>${sanitizeHTML(r.requester_name)}</span>
+                                    </a>
                                 </div>
                                 <div class="meta-item">
                                     <i class="fas fa-calendar-alt"></i>
@@ -376,9 +385,9 @@
                                 </div>
                             </div>
                             <div class="request-actions">
-                                <a href="https://wa.me/${r.phone}?text=${encodeURIComponent(currentLang === 'ar' ? `بخصوص طلبك لقطعة: ${r.part_name}، أنا عندي القطعة دي ومتاحة حالياً.` : `Regarding your request for: ${r.part_name}, I have this part available.`)}" target="_blank" class="btn btn-primary btn-block">
-                                    <i class="fab fa-whatsapp"></i> تواصل مع المشتري
-                                </a>
+                                ${r.user_id ? `<button type="button" class="btn btn-primary btn-block" onclick="openRequestChat(${r.user_id}, '${String(r.part_name || '').replace(/'/g, "\\'")}')">
+                                    <i class="fas fa-comment-dots"></i> ${currentLang === 'ar' ? 'تواصل مع صاحب الطلب' : 'Contact the requester'}
+                                </button>` : `<span class="muted request-no-chat">${currentLang === 'ar' ? 'صاحب الطلب مش مسجّل بحساب' : 'Requester has no account'}</span>`}
                             </div>
                         </div>
                     `;

@@ -13,7 +13,13 @@ const translations = {
         shop_name_label: "Shop or workshop name",
         shop_name_ph: "e.g. Al-Naggar Auto Parts Center",
         auth_login_b1: "Search for any part fast",
-        auth_login_b2: "Talk to the seller directly",
+        auth_login_b2: "Contact the seller directly",
+        security_title: "Change password",
+        security_desc: "Set a new password for your account. You need your current password first.",
+        current_password: "Current password",
+        new_password: "New password",
+        confirm_new_password: "Confirm new password",
+        update_password: "Update password",
         auth_login_b3: "Verified sellers",
         auth_reg_b1: "Individual or shop / workshop",
         auth_reg_b2: "Direct messages between people",
@@ -93,7 +99,7 @@ const translations = {
         sales_trend: "Market Sales Trend",
         sold_units: "Units Sold",
         market_active: "Market is active",
-        btn_buy: "Chat with seller",
+        btn_buy: "Contact seller",
         analytics_link: "Market Analytics",
         cond_label: "Condition: ",
         date_label: "Published: ",
@@ -218,7 +224,13 @@ const translations = {
         shop_name_label: "اسم المحل أو الورشة",
         shop_name_ph: "مثال: مركز النجار لقطع الغيار",
         auth_login_b1: "ابحث عن أي قطعة بسرعة",
-        auth_login_b2: "كلّم البائع مباشرة",
+        auth_login_b2: "تواصل مع البائع مباشرة",
+        security_title: "تغيير كلمة المرور",
+        security_desc: "اختار كلمة مرور جديدة لحسابك. لازم تدخل كلمة المرور الحالية الأول.",
+        current_password: "كلمة المرور الحالية",
+        new_password: "كلمة المرور الجديدة",
+        confirm_new_password: "تأكيد كلمة المرور الجديدة",
+        update_password: "تحديث كلمة المرور",
         auth_login_b3: "بائعين موثّقين",
         auth_reg_b1: "فرد أو محل / ورشة",
         auth_reg_b2: "رسائل مباشرة بين الناس",
@@ -302,7 +314,7 @@ const translations = {
         sales_trend: "اتجاه مبيعات السوق",
         sold_units: "وحدة مباعة",
         market_active: "السوق نشط حالياً",
-        btn_buy: "كلّم البائع",
+        btn_buy: "تواصل مع البائع",
         analytics_link: "تحليلات السوق",
         cond_label: "الحالة: ",
         date_label: "نشر في: ",
@@ -1599,13 +1611,36 @@ function renderRealStats() {
     }
     const set = (id, en, ar) => { const e = document.getElementById(id); if (e) e.textContent = currentLang === 'en' ? en : ar; };
     set('statListingsLabel', 'Listings available now', 'إعلانات متاحة دلوقتي');
-    set('statChat', 'Chat', 'شات');
-    set('statChatLabel', 'Chat inside the site', 'الكلام كله جوه الموقع');
-    set('statPayment', 'Outside', 'برة');
-    set('statPaymentLabel', 'Payment stays outside the site', 'الدفع برة الموقع');
+    set('statUsers', '5K+', '+5K');
+    set('statUsersLabel', 'Happy Users', 'مستخدم مبسوط');
+    set('statSupport', '24/7', '24/7');
+    set('statSupportLabel', 'Fast Support', 'دعم سريع');
+}
+
+const PRODUCT_CATEGORIES = ['all', 'engine', 'lighting', 'brakes', 'suspension', 'body'];
+
+function renderCategoryRow() {
+    const row = document.getElementById('categoryRow');
+    if (!row || row.dataset.built) return;
+    row.dataset.built = '1';
+    row.innerHTML = PRODUCT_CATEGORIES.map(cat => {
+        const label = translations[currentLang]['cat_' + cat] || cat;
+        return '<button type="button" class="category-chip' + (cat === 'all' ? ' active' : '') + '" data-cat="' + cat + '" role="tab" aria-selected="' + (cat === 'all') + '">' + label + '</button>';
+    }).join('');
+    row.querySelectorAll('.category-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+            row.querySelectorAll('.category-chip').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
+            btn.classList.add('active');
+            btn.setAttribute('aria-selected', 'true');
+            const grid = document.getElementById('productsGrid');
+            if (grid) renderProducts('', btn.dataset.cat);
+            if (grid) grid.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        });
+    });
 }
 
 function renderProducts(filterQuery = '', category = 'all') {
+    renderCategoryRow();
     if (!el.productsGrid) return;
     renderRealStats();
     
@@ -1682,9 +1717,13 @@ function renderProducts(filterQuery = '', category = 'all') {
         const accountTypeMark = `<span class="account-type-chip ${accountType}">${accountType === 'shop'
             ? (currentLang === 'en' ? 'Shop' : 'محل')
             : (currentLang === 'en' ? 'Individual' : 'فرد')}</span>`;
+        const sellerAvatarUrl = (p.seller_profile_image && String(p.seller_profile_image).trim())
+            ? sanitizeHTML(p.seller_profile_image)
+            : 'https://via.placeholder.com/64?text=%20';
+        const sellerAvatar = `<img class="seller-avatar" src="${sellerAvatarUrl}" alt="${sellerName}" loading="lazy" onerror="this.src='https://via.placeholder.com/64?text=%20'">`;
         const sellerMarkup = p.user_id
-            ? `<a class="seller-info" href="profile.html?user=${p.user_id}"><i class="fas fa-user"></i> ${sellerName}</a>${accountTypeMark}`
-            : `<span class="seller-info"><i class="fas fa-user"></i> ${sellerName}</span>${accountTypeMark}`;
+            ? `<a class="seller-info" href="profile.html?user=${p.user_id}" title="${currentLang === 'en' ? 'Open profile' : 'افتح الملف الشخصي'}">${sellerAvatar}<span class="seller-name">${sellerName}</span></a>${accountTypeMark}`
+            : `<span class="seller-info">${sellerAvatar}<span class="seller-name">${sellerName}</span></span>${accountTypeMark}`;
 
         card.innerHTML = `
             <div class="product-image-container" onclick="openProductDetail(${p.id})">
@@ -2166,7 +2205,7 @@ function buyOnWhatsApp(phone, productName) {
 
 function handleProductBuy(productId) {
     if (!currentUser) {
-        showToast(currentLang === 'en' ? 'Please login to chat with the seller!' : 'سجّل دخولك الأول عشان تكلّم البائع!', 'info');
+        showToast(currentLang === 'en' ? 'Please log in to contact the seller!' : 'سجّل دخولك أولاً للتواصل مع البائع', 'info');
         setTimeout(() => window.location.href = 'login.html', 1500);
         return;
     }
@@ -2454,7 +2493,7 @@ function initChatbot() {
     const chatbotData = {
         welcomeMessage: `أهلاً بك في مساعد AutoParts Hub! 👋<br>عايزني أساعدك في إيه؟ اكتب الرقم المناسب:<br><br>
             1️⃣ - إزاي أرفع منتج للبيع؟<br>
-            2️⃣ - إزاي أشتري قطعة أو أكلم البائع؟<br>
+            2️⃣ - إزاي أشتري قطعة أو أتواصل مع البائع؟<br>
             3️⃣ - إزاي أبحث عن قطع غيار؟<br>
             4️⃣ - الدعم الفني وتواصل مع الإدارة.<br>
             5️⃣ - الأمان وسياسة الموقع.<br>
@@ -2802,6 +2841,60 @@ function setupEventListeners() {
         el.profileForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             await saveProfile();
+        });
+    }
+
+    // Change password (dashboard > profile settings)
+    const passwordForm = document.getElementById('passwordForm');
+    if (passwordForm) {
+        passwordForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const currentPwdEl = document.getElementById('currentPassword');
+            const newPwdEl = document.getElementById('newPassword');
+            const confirmPwdEl = document.getElementById('confirmNewPassword');
+            const msgEl = document.getElementById('passwordMsg');
+            const currentPwd = currentPwdEl ? currentPwdEl.value : '';
+            const newPwd = newPwdEl ? newPwdEl.value : '';
+            const confirmPwd = confirmPwdEl ? confirmPwdEl.value : '';
+
+            const showMsg = (text, ok) => {
+                if (!msgEl) return;
+                msgEl.textContent = text;
+                msgEl.className = ok ? 'profile-success' : 'profile-error';
+                msgEl.style.display = 'block';
+            };
+
+            if (newPwd.length < 6) {
+                return showMsg(currentLang === 'en' ? 'Password must be at least 6 characters.' : 'كلمة المرور لازم تكون 6 حروف على الأقل.', false);
+            }
+            if (newPwd !== confirmPwd) {
+                return showMsg(currentLang === 'en' ? 'The two passwords do not match.' : 'كلمتا المرور غير متطابقتين.', false);
+            }
+
+            const me = JSON.parse(localStorage.getItem('currentUser') || 'null');
+            if (!me || !me.id) {
+                return showMsg(currentLang === 'en' ? 'Please log in again.' : 'سجّل الدخول تاني.', false);
+            }
+
+            try {
+                const res = await fetch(`${API_URL}/users/${me.id}/password`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ current_password: currentPwd, new_password: newPwd })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    throw new Error(data.error || (currentLang === 'en' ? 'Could not update password.' : 'مش قادرين نحدّث كلمة المرور.'));
+                }
+                showMsg(currentLang === 'en' ? 'Password updated.' : 'تم تحديث كلمة المرور.', true);
+                passwordForm.reset();
+            } catch (err) {
+                const raw = err.message || '';
+                const friendly = raw === 'Current password is incorrect'
+                    ? (currentLang === 'en' ? 'Current password is incorrect.' : 'كلمة المرور الحالية غلط.')
+                    : raw;
+                showMsg(friendly, false);
+            }
         });
     }
 

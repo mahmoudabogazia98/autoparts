@@ -704,7 +704,8 @@ const registerRateLimiter = (req, res, next) => {
 
 // --- Session handling (signed cookie, no extra dependencies) ---
 // The account that must always stay an admin
-const OWNER_EMAIL = 'admin@autopartshub.com';
+// The protected owner account. Set OWNER_EMAIL in the environment to move it to another account.
+const OWNER_EMAIL = String(process.env.OWNER_EMAIL || 'admin@autopartshub.com').toLowerCase();
 
 const SESSION_COOKIE = 'aph_session';
 // Fail closed: a deployed server never signs sessions with a built-in default.
@@ -789,7 +790,7 @@ function requireSessionsReady(req, res, next) {
     return res.status(503).json({
         error: 'Sign in is temporarily unavailable',
         code: 'SESSIONS_NOT_CONFIGURED',
-        message_ar: 'تسجيل الدخول متوقف مؤقتًا. كلّم إدارة الموقع.',
+        message_ar: 'تسجيل الدخول متوقف مؤقتًا. تواصل مع إدارة الموقع.',
         message_en: 'Sign in is temporarily unavailable. Please contact the site owner.'
     });
 }
@@ -812,7 +813,7 @@ function requireAuth(req, res, next) {
             return res.status(403).json({
                 error: 'This account is suspended',
                 code: 'ACCOUNT_SUSPENDED',
-                message_ar: 'الحساب ده موقوف. كلّم إدارة الموقع.',
+                message_ar: 'الحساب ده موقوف. تواصل مع إدارة الموقع.',
                 message_en: 'This account is suspended. Contact the site owner.'
             });
         }
@@ -974,7 +975,7 @@ app.post('/api/login', requireSessionsReady, authRateLimiter, (req, res) => {
                 return res.status(403).json({
                     error: 'This account is suspended',
                     code: 'ACCOUNT_SUSPENDED',
-                    message_ar: 'الحساب ده موقوف. كلّم إدارة الموقع.',
+                    message_ar: 'الحساب ده موقوف. تواصل مع إدارة الموقع.',
                     message_en: 'This account is suspended. Contact the site owner.'
                 });
             }
@@ -1101,6 +1102,7 @@ app.get('/api/products', (req, res) => {
         SELECT p.*,
                COALESCE(u.verified, 0) AS seller_verified,
                COALESCE(u.account_type, 'individual') AS seller_account_type,
+               COALESCE(u.profile_image, '') AS seller_profile_image,
                sr.avg_stars AS seller_rating_avg,
                COALESCE(sr.rating_count, 0) AS seller_rating_count
         FROM products p
@@ -1136,6 +1138,34 @@ app.get('/api/products', (req, res) => {
         }
         res.status(500).json({ error: err.message });
     });
+});
+
+// Change password: signed-in user only, and only with the current password.
+app.put('/api/users/:id/password', requireAuth, async (req, res) => {
+    const requesterId = req.userId;
+    const userId = req.params.id;
+    if (parseInt(userId) !== parseInt(requesterId)) {
+        return res.status(403).json({ error: 'Unauthorized password change' });
+    }
+    const { current_password, new_password } = req.body;
+    if (!current_password || !new_password) {
+        return res.status(400).json({ error: 'Current and new password are required' });
+    }
+    if (String(new_password).length < 6) {
+        return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    }
+    try {
+        const [rows] = await db.promise().query('SELECT password FROM users WHERE id = ?', [userId]);
+        if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
+        const ok = await bcrypt.compare(String(current_password), rows[0].password);
+        if (!ok) return res.status(401).json({ error: 'Current password is incorrect' });
+        const hashed = await bcrypt.hash(String(new_password), 10);
+        await db.promise().query('UPDATE users SET password = ? WHERE id = ?', [hashed, userId]);
+        res.json({ message: 'Password updated' });
+    } catch (err) {
+        console.error('[PASSWORD CHANGE ERROR]:', err.message);
+        res.status(500).json({ error: 'Could not update password' });
+    }
 });
 
 app.post('/api/products', async (req, res) => {
@@ -1362,7 +1392,7 @@ app.put('/api/products/:id', async (req, res) => {
 // --- Requests Endpoints ---
 
 app.get('/api/requests', (req, res) => {
-    const query = "SELECT requests.*, users.full_name as requester_name FROM requests LEFT JOIN users ON requests.user_id = users.id WHERE (requests.status IS NULL OR requests.status <> 'hidden') ORDER BY requests.created_at DESC";
+    const query = "SELECT requests.*, users.full_name as requester_name, users.profile_image as requester_image FROM requests LEFT JOIN users ON requests.user_id = users.id WHERE (requests.status IS NULL OR requests.status <> 'hidden') ORDER BY requests.created_at DESC";
     db.query(query, (err, results) => {
         if (err) {
             console.error('Error fetching requests:', err);
@@ -1814,7 +1844,8 @@ app.get('/api/admin/users', (req, res) => {
     `;
     db.query(query, [search, like, like, like], (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
-        res.json(rows);
+        // is_owner tells the panel which row is the protected owner account
+        res.json(rows.map(r => ({ ...r, is_owner: String(r.email || '').toLowerCase() === OWNER_EMAIL ? 1 : 0 })));
     });
 });
 
