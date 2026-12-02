@@ -5200,6 +5200,14 @@ a.seller-info:hover .seller-avatar {
 
 @media (max-width: 420px) {
     .navbar .container.navbar-grid { gap: 6px; }
+    /* A signed-in phone shows five icons plus two sign-in buttons next to the name, which does
+       not fit on one 360px row. The theme switch is the one that can go: it is a preference,
+       not a destination, and desktop keeps it. */
+    #themeToggle { display: none !important; }
+    .header-tools .btn-icon, .header-tools .btn-text, .auth-buttons .btn {
+        min-width: 32px !important;
+        height: 32px !important;
+    }
     /* Keep the site name on the phone header and drop the separate home icon instead:
        the brand already links home, so the name is the better use of the row. */
     .header-tools .home-icon-mobile,
@@ -5209,7 +5217,7 @@ a.seller-info:hover .seller-avatar {
     .nav-brand { display: block !important; flex: 0 0 auto !important; min-width: 0 !important; }
     .nav-brand a {
         display: block;
-        max-width: 98px;
+        max-width: 88px;
         font-size: 0.68rem !important;
         letter-spacing: 0 !important;
         white-space: nowrap;
