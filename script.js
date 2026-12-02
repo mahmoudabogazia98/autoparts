@@ -563,8 +563,21 @@ function formatPrice(value) {
     return currentLang === 'en' ? `EGP ${text}` : `${localizeDigits(text)} ج.م`;
 }
 let currentTheme = localStorage.getItem('theme') || 'light';
-let currentUser = JSON.parse(localStorage.getItem('currentUser')) || null;
-let favorites = currentUser ? (JSON.parse(localStorage.getItem(`favorites_${currentUser.id}`)) || []) : [];
+// A stored value can be missing, or the literal string "undefined" from an older build.
+// Parsing it must never throw: that used to kill the whole script, and every page that
+// touches currentUser (requests, messages) then failed with "currentUser is not defined".
+function readStoredJSON(key, fallback) {
+    try {
+        const raw = localStorage.getItem(key);
+        if (!raw || raw === 'undefined' || raw === 'null') return fallback;
+        const parsed = JSON.parse(raw);
+        return parsed === undefined ? fallback : parsed;
+    } catch (e) {
+        return fallback;
+    }
+}
+let currentUser = readStoredJSON('currentUser', null);
+let favorites = currentUser ? (readStoredJSON(`favorites_${currentUser.id}`, []) || []) : [];
 let displayCount = 9;
 let showAllMode = false; // Add this state
 let timerInterval; // Timer for OTP expiry
@@ -2752,7 +2765,7 @@ async function syncFavoritesWithDB() {
     } catch (err) {
         console.error('Error syncing favorites:', err);
         // Fallback to LocalStorage if DB fails
-        favorites = JSON.parse(localStorage.getItem(`favorites_${currentUser.id}`)) || [];
+        favorites = readStoredJSON(`favorites_${currentUser.id}`, []) || [];
         updateFavoritesUI();
     }
 }
