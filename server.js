@@ -126,7 +126,7 @@ function isTransientDbError(err) {
 // Every query in this file goes through pool.query, and pool.query asks the pool
 // for a connection. Retrying the acquire with a short backoff means a busy host
 // slows one request down instead of failing it, and the site never goes dark.
-const DB_MAX_ATTEMPTS = 4;
+const DB_MAX_ATTEMPTS = 9; // about 6s of patience in total, under the 10s serverless time limit
 const rawGetConnection = db.getConnection.bind(db);
 db.getConnection = function (cb) {
     let attempt = 1;
@@ -134,7 +134,7 @@ db.getConnection = function (cb) {
         rawGetConnection((err, connection) => {
             if (!err) return cb(null, connection);
             if (isTransientDbError(err) && attempt < DB_MAX_ATTEMPTS) {
-                const wait = 150 * Math.pow(2, attempt - 1) + Math.floor(Math.random() * 120);
+                const wait = Math.min(1000, 200 * Math.pow(1.6, attempt - 1)) + Math.floor(Math.random() * 250);
                 console.log(`[DB] ${err.code} on connect, retry ${attempt}/${DB_MAX_ATTEMPTS - 1} in ${wait}ms`);
                 attempt++;
                 setTimeout(tryOnce, wait);
