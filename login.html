@@ -45,23 +45,34 @@
     </header>
 
     <main class="container py-40 flex-center min-vh-80">
-        <div class="auth-card">
-            <h2 data-i18n="login_title">Login to Your Account</h2>
-            <form id="loginForm" class="auth-form">
-                <div class="form-group">
-                    <label for="email" data-i18n="email_label">Email Address</label>
-                    <input type="email" id="email" required>
-                </div>
-                <div class="form-group">
-                    <label for="password" data-i18n="password_label">Password</label>
-                    <input type="password" id="password" required>
-                </div>
-                <button type="submit" class="btn btn-primary btn-block" data-i18n="login_btn">Login</button>
-            </form>
-            <p class="auth-footer">
-                <span data-i18n="no_account">Don't have an account?</span> 
-                <a href="register.html" data-i18n="register_link">Register here</a>
-            </p>
+        <div class="auth-card auth-wide">
+            <div class="auth-side">
+                <h2>AutoParts Hub</h2>
+                <p data-i18n="footer_about_text">The most reliable car parts marketplace with instant updates and smart search.</p>
+                <ul>
+                    <li><i class="fas fa-magnifying-glass"></i> <span>ابحث عن أي قطعة بسرعة</span></li>
+                    <li><i class="fas fa-comment-dots"></i> <span>كلّم البائع مباشرة</span></li>
+                    <li><i class="fas fa-circle-check"></i> <span>بائعين موثّقين</span></li>
+                </ul>
+            </div>
+            <div class="auth-main">
+                <h2 data-i18n="login_title">Login to Your Account</h2>
+                <form id="loginForm" class="auth-form">
+                    <div class="form-group">
+                        <label for="email" data-i18n="email_label">Email Address</label>
+                        <input type="email" id="email" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="password" data-i18n="password_label">Password</label>
+                        <input type="password" id="password" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block" data-i18n="login_btn">Login</button>
+                </form>
+                <p class="auth-footer">
+                    <span data-i18n="no_account">Don't have an account?</span>
+                    <a href="register.html" data-i18n="register_link">Register here</a>
+                </p>
+            </div>
         </div>
     </main>
 

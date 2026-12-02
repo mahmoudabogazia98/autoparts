@@ -4688,3 +4688,25 @@ body.dark-mode .bubble.out, [data-theme="dark"] .bubble.out { background: #16653
 .thread-form input { flex: 1; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--border-color); background: var(--card-bg); color: inherit; font-family: inherit; }
 .nav-messages { position: relative; }
 .nav-messages .badge { position: absolute; top: -4px; inset-inline-end: -4px; background: #ef4444; color: #fff; border-radius: 999px; font-size: 0.65rem; padding: 1px 5px; }
+
+
+/* --- Landscape sign in / sign up: two columns, same palette --- */
+.auth-card.auth-wide { max-width: 980px; padding: 0; display: grid; grid-template-columns: 5fr 7fr; overflow: hidden; text-align: start; }
+.auth-side { background-color: var(--primary-color); color: #fff; padding: 48px 36px; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+.auth-side h2 { color: #fff; font-size: 1.7rem; margin: 0; }
+.auth-side p { margin: 0; opacity: 0.9; line-height: 1.7; }
+.auth-side ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 10px; }
+.auth-side li { display: flex; align-items: center; gap: 10px; }
+.auth-main { padding: 40px 40px 32px; }
+.auth-main h2 { margin: 0 0 6px; }
+.auth-main .auth-form { margin-top: 18px; }
+.auth-form.auth-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+.auth-form.auth-grid .form-group { margin-bottom: 14px; }
+.auth-form.auth-grid .full-row { grid-column: 1 / -1; }
+.auth-main .auth-footer { margin-top: 14px; }
+@media (max-width: 760px) {
+    .auth-card.auth-wide { grid-template-columns: 1fr; }
+    .auth-side { padding: 24px; }
+    .auth-main { padding: 24px; }
+    .auth-form.auth-grid { grid-template-columns: 1fr; }
+}

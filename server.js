@@ -536,7 +536,13 @@ const loginAttempts = new Map();
 // different people behind one mobile carrier IP do not lock each other out.
 const LOGIN_FAILURE_LIMIT = 20;      // failed attempts allowed...
 const LOGIN_WINDOW_MS = 15 * 60 * 1000; // ...within this window
-const REGISTER_LIMIT = 10;           // new accounts per IP in the same window
+// Signup is limited by how many accounts were actually created, not by how many
+// people tried: a shared network (a camp, a cafe, a carrier NAT) can bring many
+// real signups at once and must never be told to wait.
+const REGISTER_ATTEMPT_LIMIT = 300;      // flood guard only, per IP per 15 min
+const REGISTER_SUCCESS_LIMIT = 100;      // real accounts per IP per hour
+const REGISTER_SUCCESS_WINDOW_MS = 60 * 60 * 1000;
+const registerSuccesses = new Map();
 
 function clientIp(req) {
     return String((req.headers['x-forwarded-for'] || req.ip || '')).split(',')[0].trim();
@@ -585,10 +591,30 @@ const authRateLimiter = (req, res, next) => {
     next();
 };
 
-// Guards the register form: every new account counts against the IP.
+function registerSuccessCount(ip) {
+    const entry = registerSuccesses.get(ip);
+    if (!entry) return 0;
+    if (Date.now() - entry.firstAttempt > REGISTER_SUCCESS_WINDOW_MS) {
+        registerSuccesses.delete(ip);
+        return 0;
+    }
+    return entry.count;
+}
+
+function recordRegisterSuccess(ip) {
+    const entry = registerSuccesses.get(ip);
+    if (!entry || Date.now() - entry.firstAttempt > REGISTER_SUCCESS_WINDOW_MS) {
+        registerSuccesses.set(ip, { count: 1, firstAttempt: Date.now() });
+    } else {
+        entry.count++;
+    }
+}
+
+// Guards the register form: a very high flood guard on attempts, and the real
+// limit is on accounts actually created (checked in the handler).
 const registerRateLimiter = (req, res, next) => {
     const key = clientIp(req) + '|register';
-    if (isLimited(key, REGISTER_LIMIT)) return tooManyAttempts(res);
+    if (isLimited(key, REGISTER_ATTEMPT_LIMIT)) return tooManyAttempts(res);
     recordAttempt(key);
     next();
 };
@@ -778,6 +804,15 @@ app.post('/api/register', registerRateLimiter, async (req, res) => {
             });
         }
 
+        if (registerSuccessCount(clientIp(req)) >= REGISTER_SUCCESS_LIMIT) {
+            console.log(`[REGISTER] Success limit reached for IP ${clientIp(req)}`);
+            return res.status(429).json({
+                error: 'Too many accounts created from this connection today',
+                message_ar: 'تم إنشاء عدد كبير من الحسابات من نفس الاتصال. جرّب تاني بعد شوية.',
+                message_en: 'Too many accounts were created from this connection. Please try again later.'
+            });
+        }
+
         console.log('[REGISTER] Hashing password...');
         const hashedPassword = await bcrypt.hash(password, 10);
         
@@ -785,6 +820,7 @@ app.post('/api/register', registerRateLimiter, async (req, res) => {
         const query = 'INSERT INTO users (full_name, email, password, phone, address, account_type, shop_name) VALUES (?, ?, ?, ?, ?, ?, ?)';
         const [result] = await db.promise().query(query, [full_name, email, hashedPassword, phone, address || 'Cairo', accountType, accountType === 'shop' ? shopName : null]);
         
+        recordRegisterSuccess(clientIp(req));
         console.log(`[REGISTER SUCCESS] User ID: ${result.insertId}`);
         res.status(201).json({ message: 'User registered successfully', userId: result.insertId });
     } catch (err) {
