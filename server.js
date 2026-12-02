@@ -1890,6 +1890,21 @@ app.get('/api/admin/evidence/:reportId', async (req, res) => {
     }
 });
 
+// Remove the protected copy for one person's conversations (for example leftovers of a deleted test account).
+// Refused while any report names that person as reporter or reported; every use is logged.
+app.delete('/api/admin/evidence/user/:id', (req, res) => {
+    const uid = Number(req.params.id);
+    if (!uid) return res.status(400).json({ error: 'Invalid user id' });
+    db.query("SELECT COUNT(*) AS c FROM reports WHERE reporter_id = ? OR (target_type = 'user' AND target_id = ?)", [uid, uid], (cErr, cRows) => {
+        if (cErr) return res.status(500).json({ error: cErr.message });
+        if (Number(cRows[0].c) > 0) return res.status(409).json({ error: 'This person is part of a report, so the dispute copy is kept' });
+        db.query('DELETE FROM message_history WHERE sender_id = ? OR recipient_id = ?', [uid, uid], (pErr, pRes) => {
+            if (pErr) return res.status(500).json({ error: pErr.message });
+            auditLog(req, 'evidence.purge', 'user', uid, 'rows ' + pRes.affectedRows, () => res.json({ purged: pRes.affectedRows }));
+        });
+    });
+});
+
 // Verification requests waiting for the owner, with the evidence
 app.get('/api/admin/verifications', (req, res) => {
     const query = `
