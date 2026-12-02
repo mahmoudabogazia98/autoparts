@@ -2257,7 +2257,7 @@ app.get('/api/test-db', async (req, res) => {
         connection.release();
         res.json({ message: 'Database is connected!', status: 'success' });
     } catch (err) {
-        res.status(500).json({ error: 'Database connection failed', details: err.message });
+        res.status(500).json({ error: 'Database connection failed' });
     }
 });
 
