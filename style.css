@@ -5511,3 +5511,23 @@ a.seller-info:hover .seller-avatar {
     .auth-buttons .btn svg { width: 15px !important; height: 15px !important; }
     .header-tools .badge { font-size: 0.6rem; padding: 0 4px; min-width: 14px; }
 }
+
+/* Avatar fallback: the account initial in the circle instead of English alt text */
+.avatar-initials {
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; height: 100%; border-radius: 50%;
+    background: var(--primary-color); color: #fff;
+    font-size: 2.1rem; font-weight: 800; line-height: 1;
+}
+
+/* The sales figure is a sidebar stat, not a floating card */
+.sales-performance-container {
+    background: var(--bg-secondary);
+    box-shadow: none;
+    border-radius: 12px;
+    padding: 10px 14px;
+    margin-top: 14px;
+    width: 100%;
+}
+.sales-performance-container::after { display: none; }
+.sales-arrow-box { box-shadow: none; }
