@@ -887,6 +887,19 @@ function fixGlobalDOM() {
         document.body.insertAdjacentHTML('beforeend', loaderHTML);
     }
 
+    // Keep the floating assistant out of the way while the page is being scrolled on phones
+    (function () {
+        const box = document.getElementById('chatbotContainer');
+        if (!box) return;
+        let timer = null;
+        const phone = () => window.matchMedia('(max-width: 480px)').matches;
+        window.addEventListener('scroll', () => {
+            if (phone()) box.classList.add('is-scrolling');
+            clearTimeout(timer);
+            timer = setTimeout(() => box.classList.remove('is-scrolling'), 650);
+        }, { passive: true });
+    })();
+
     // 3. Inject Chatbot UI
     if (!document.getElementById('chatbotContainer')) {
         const chatbotHTML = `
@@ -974,11 +987,12 @@ function fixGlobalDOM() {
             @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
             
             /* Chatbot Styles */
-            .chatbot-container { position: fixed; bottom: 20px; right: 20px; z-index: 9999; font-family: 'Cairo', sans-serif; }
+            .chatbot-container { position: fixed; bottom: 20px; right: 20px; z-index: 9999; font-family: 'Cairo', sans-serif; transition: opacity 0.25s ease, transform 0.25s ease; }
+            .chatbot-container.is-scrolling { opacity: 0; transform: translateY(8px); pointer-events: none; }
             @media (max-width: 480px) {
                 .chatbot-container { bottom: 14px; right: 14px; }
                 .messages-page .chatbot-container { bottom: 96px; }
-                .chatbot-toggle { width: 46px; height: 46px; font-size: 1.15rem; }
+                .chatbot-toggle { width: 42px; height: 42px; font-size: 1.05rem; box-shadow: 0 6px 18px rgba(255, 107, 0, 0.22); }
             }
             .chatbot-toggle {
                 width: 60px; height: 60px; border-radius: 50%; background: linear-gradient(135deg, var(--primary-color), var(--accent-orange));
