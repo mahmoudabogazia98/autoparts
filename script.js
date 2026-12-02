@@ -1945,7 +1945,20 @@ async function fetchProducts() {
         renderProducts();
         renderDashboard();
         updateTradingIndicator(); // Update trading indicator after fetch
+        openDeepLinkedProduct();
     }
+}
+
+// A link like product.html?id=12 opens that listing's detail once the feed has arrived
+let deepLinkOpened = false;
+function openDeepLinkedProduct() {
+    if (deepLinkOpened || productsLoadFailed || !products.length) return;
+    const deepId = new URLSearchParams(window.location.search).get('id');
+    if (!deepId) return;
+    if (!document.getElementById('productDetailModal')) return;
+    if (!products.some(p => Number(p.id) === Number(deepId))) return;
+    deepLinkOpened = true;
+    openProductDetail(deepId);
 }
 
 window.retryProductsLoad = function () {
