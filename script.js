@@ -1605,7 +1605,30 @@ function renderRealStats() {
     set('statSupportLabel', 'Fast Support', 'دعم سريع');
 }
 
+const PRODUCT_CATEGORIES = ['all', 'engine', 'lighting', 'brakes', 'suspension', 'body'];
+
+function renderCategoryRow() {
+    const row = document.getElementById('categoryRow');
+    if (!row || row.dataset.built) return;
+    row.dataset.built = '1';
+    row.innerHTML = PRODUCT_CATEGORIES.map(cat => {
+        const label = translations[currentLang]['cat_' + cat] || cat;
+        return '<button type="button" class="category-chip' + (cat === 'all' ? ' active' : '') + '" data-cat="' + cat + '" role="tab" aria-selected="' + (cat === 'all') + '">' + label + '</button>';
+    }).join('');
+    row.querySelectorAll('.category-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+            row.querySelectorAll('.category-chip').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
+            btn.classList.add('active');
+            btn.setAttribute('aria-selected', 'true');
+            const grid = document.getElementById('productsGrid');
+            if (grid) renderProducts('', btn.dataset.cat);
+            if (grid) grid.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        });
+    });
+}
+
 function renderProducts(filterQuery = '', category = 'all') {
+    renderCategoryRow();
     if (!el.productsGrid) return;
     renderRealStats();
     

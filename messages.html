@@ -468,6 +468,11 @@
 
             // --- Listing context: opened from a listing's chat button (?product=ID). Prefills a draft, never sends by itself ---
             let pendingProduct = null;
+            const draftParam = new URLSearchParams(window.location.search).get('draft');
+            if (draftParam && draftParam.trim()) {
+                const box = document.getElementById('threadInput');
+                if (box && !box.value) box.value = draftParam.slice(0, 2000);
+            }
             async function loadPendingProduct() {
                 const pid = Number(new URLSearchParams(window.location.search).get('product')) || null;
                 if (!pid || !openUserId) return;
