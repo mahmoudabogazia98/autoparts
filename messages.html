@@ -291,13 +291,20 @@
                 });
 
                 // Poll only while this tab is visible, every 10s (a hidden tab costs the server nothing)
+                // Visible tab only. Open conversation about every 15s (randomised so users never poll in lockstep);
+                // conversation list every ~45s while a thread is open, ~15s when nothing is open.
                 let tick = 0;
-                pollTimer = setInterval(() => {
-                    if (document.hidden) return;
-                    tick++;
-                    if (openUserId) loadThread();               // open conversation: every 10s
-                    if (!openUserId || tick % 3 === 0) loadConversations(); // list: every 30s (10s when nothing is open)
-                }, 10000);
+                const schedule = () => {
+                    pollTimer = setTimeout(() => {
+                        if (!document.hidden) {
+                            tick++;
+                            if (openUserId) loadThread();
+                            if (!openUserId || tick % 3 === 0) loadConversations();
+                        }
+                        schedule();
+                    }, 12000 + Math.random() * 6000);
+                };
+                schedule();
                 document.addEventListener('visibilitychange', () => {
                     if (!document.hidden) { loadConversations(); if (openUserId) loadThread(); }
                 });
