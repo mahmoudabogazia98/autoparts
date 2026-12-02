@@ -4744,7 +4744,7 @@ body.dark-mode .bubble.out, [data-theme="dark"] .bubble.out { background: #16653
     .chatbot-container { bottom: 12px !important; right: 12px !important; }
     .chatbot-toggle .toggle-icon { font-size: 1.1rem !important; }
     .messages-page .chatbot-container { bottom: 86px !important; }
-    main.container { padding-bottom: 96px; }
+    main.container { padding-bottom: 120px; }
     .profile-page { padding-bottom: 96px; }
     .header-tools { gap: 2px !important; }
     .header-tools .btn-icon, .header-tools .btn-text { min-width: 28px !important; padding: 4px !important; font-size: 1rem !important; }
