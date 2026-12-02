@@ -193,6 +193,18 @@
             const params = new URLSearchParams(location.search);
             const targetId = Number(params.get('user'));
             if (!targetId) { btn.style.display = 'none'; return; }
+            // Signed-out visitors cannot report: the button becomes a way to log in
+            if (typeof currentUser === 'undefined' || !currentUser) {
+                const isEn = (typeof currentLang !== 'undefined' && currentLang === 'en');
+                if (typeof guestHintHTML === 'function') {
+                    btn.outerHTML = guestHintHTML(isEn
+                        ? 'Reporting and messaging are for members. Log in or create an account.'
+                        : 'الإبلاغ والمراسلة للأعضاء بس. سجّل دخولك أو اعمل حساب.');
+                } else {
+                    btn.style.display = 'none';
+                }
+                return;
+            }
             btn.addEventListener('click', function () {
                 if (typeof reportTarget === 'function') reportTarget('user', targetId);
             });

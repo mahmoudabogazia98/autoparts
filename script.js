@@ -688,6 +688,52 @@ function showToast(message, type = 'success') {
     }, 4000);
 }
 
+// --- Guest prompt ---
+// A signed-out visitor who tries something that needs an account gets one clear Arabic
+// prompt with login/register buttons, instead of a silent redirect or a dead end.
+function guestHintHTML(message) {
+    const isEn = currentLang === 'en';
+    const text = message || (isEn ? 'You need an account for this.' : 'لازم يكون عندك حساب عشان تعمل ده.');
+    return `
+        <div class="guest-login-hint">
+            <p>${text}</p>
+            <div class="hint-actions">
+                <a href="login.html" class="btn btn-primary">${isEn ? 'Log in' : 'تسجيل الدخول'}</a>
+                <a href="register.html" class="btn btn-outline">${isEn ? 'Create an account' : 'إنشاء حساب جديد'}</a>
+            </div>
+        </div>`;
+}
+
+function showLoginPrompt(message) {
+    const isEn = currentLang === 'en';
+    let modal = document.getElementById('loginPromptModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'loginPromptModal';
+        modal.className = 'modal';
+        modal.innerHTML = `
+            <div class="modal-content" style="max-width:420px;text-align:center;">
+                <span class="close-modal" id="loginPromptClose">&times;</span>
+                <div style="font-size:2rem;color:var(--primary-color);margin-bottom:10px;"><i class="fas fa-user-lock"></i></div>
+                <h2 id="loginPromptTitle" style="margin-bottom:8px;"></h2>
+                <p id="loginPromptText" style="color:var(--secondary-color);margin-bottom:18px;line-height:1.9;"></p>
+                <a href="login.html" class="btn btn-primary btn-block" id="loginPromptLogin"></a>
+                <a href="register.html" class="btn btn-outline btn-block" style="margin-top:10px;" id="loginPromptRegister"></a>
+            </div>`;
+        document.body.appendChild(modal);
+        const close = () => { modal.style.display = 'none'; };
+        modal.querySelector('#loginPromptClose').addEventListener('click', close);
+        modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    }
+    modal.querySelector('#loginPromptTitle').textContent = isEn ? 'Log in first' : 'سجّل دخولك الأول';
+    modal.querySelector('#loginPromptText').textContent = message || (isEn ? 'You need an account for this.' : 'لازم يكون عندك حساب عشان تعمل ده.');
+    modal.querySelector('#loginPromptLogin').textContent = isEn ? 'Log in' : 'تسجيل الدخول';
+    modal.querySelector('#loginPromptRegister').textContent = isEn ? 'Create an account' : 'إنشاء حساب جديد';
+    modal.style.display = 'block';
+}
+window.showLoginPrompt = showLoginPrompt;
+window.guestHintHTML = guestHintHTML;
+
 // --- Initialization ---
 // --- Limit Logic ---
 async function syncUserLimit() {
@@ -845,15 +891,22 @@ function openProductDetail(id) {
     const actionsBox = document.getElementById('detailActions');
     const isSold = p.status === 'sold';
     
+    // Signed-out visitors see the listing read-only: the report button becomes a login prompt
+    const reportBlock = currentUser
+        ? `<button class="btn btn-outline btn-block" style="margin-top:8px;" onclick="reportTarget('listing', ${p.id})">
+            <i class="fas fa-flag"></i> ${currentLang === 'en' ? 'Report this listing' : 'بلّغ عن الإعلان'}
+        </button>`
+        : `<div style="margin-top:8px;">${guestHintHTML(currentLang === 'en'
+            ? 'Reporting is for members only. Log in to report this listing.'
+            : 'الإبلاغ متاح للأعضاء بس. سجّل دخولك عشان تبلّغ عن الإعلان.')}</div>`;
+
     actionsBox.innerHTML = `
         <button class="btn btn-primary btn-buy btn-block ${isSold ? 'btn-disabled' : ''}" 
             onclick="${isSold ? '' : `handleProductBuy(${p.id})`}" 
             ${isSold ? 'disabled' : ''}>
             <i class="fas fa-comments"></i> ${isSold ? (currentLang === 'en' ? 'SOLD OUT' : 'تم البيع') : translations[currentLang].btn_buy}
         </button>
-        <button class="btn btn-outline btn-block" style="margin-top:8px;" onclick="reportTarget('listing', ${p.id})">
-            <i class="fas fa-flag"></i> ${currentLang === 'en' ? 'Report this listing' : 'بلّغ عن الإعلان'}
-        </button>
+        ${reportBlock}
     `;
 
     modal.style.display = 'block';
@@ -872,8 +925,15 @@ function setupDetailListeners() {
     };
 }
 
-// Anyone can flag a listing or a person; the report lands in the owner's panel
+// Signed-in members can flag a listing or a person; the report lands in the owner's panel.
+// Signed-out visitors cannot report at all - the server rejects them too (401).
 async function reportTarget(targetType, targetId) {
+    if (!currentUser) {
+        showLoginPrompt(currentLang === 'en'
+            ? 'Reporting is for members only. Log in or create an account to report.'
+            : 'الإبلاغ متاح للأعضاء بس. سجّل دخولك أو اعمل حساب عشان تبلّغ.');
+        return;
+    }
     const ask = currentLang === 'en'
         ? 'Why are you reporting this? A short reason:'
         : 'سبب البلاغ؟ اكتب سبب قصير:';
@@ -2756,8 +2816,9 @@ function buyOnWhatsApp(phone, productName) {
 
 function handleProductBuy(productId) {
     if (!currentUser) {
-        showToast(currentLang === 'en' ? 'Please log in to contact the seller!' : 'سجّل دخولك أولاً للتواصل مع البائع', 'info');
-        setTimeout(() => window.location.href = 'login.html', 1500);
+        showLoginPrompt(currentLang === 'en'
+            ? 'Log in to message the seller and agree on the part.'
+            : 'سجّل دخولك عشان تقدر تتواصل مع البائع وتتفق معاه على القطعة.');
         return;
     }
     const p = (typeof products !== 'undefined' ? products : []).find(x => Number(x.id) === Number(productId))
@@ -2830,11 +2891,9 @@ async function syncFavoritesWithDB() {
 
 async function toggleFavorite(id) {
     if (!currentUser) {
-        showToast(currentLang === 'en' ? 'Please login to add to favorites!' : 'يرجى تسجيل الدخول لإضافة المنتجات للمفضلة!', 'info');
-        setTimeout(() => {
-            if (window.location.pathname.includes('login.html')) return;
-            window.location.href = 'login.html';
-        }, 1500);
+        showLoginPrompt(currentLang === 'en'
+            ? 'Log in to save parts to your favorites and come back to them later.'
+            : 'سجّل دخولك عشان تضيف قطع للمفضلة وترجع لها بعدين.');
         return;
     }
 

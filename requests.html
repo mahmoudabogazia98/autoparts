@@ -252,7 +252,9 @@
 
             openBtn.onclick = () => {
                 if (!currentUser) {
-                    showToast(currentLang === 'en' ? 'Please login to post a request' : 'يرجى تسجيل الدخول لنشر طلب', 'info');
+                    showLoginPrompt(currentLang === 'en'
+                        ? 'Log in or create an account to post a request for the part you need.'
+                        : 'سجّل دخولك أو اعمل حساب عشان تنشر طلب لقطعة محتاجها.');
                     return;
                 }
                 reqModal.style.display = 'block';
@@ -329,6 +331,12 @@
             }
 
             function openRequestChat(userId, partName) {
+                if (!currentUser) {
+                    showLoginPrompt(currentLang === 'en'
+                        ? 'Log in or create an account to message this buyer.'
+                        : 'سجّل دخولك أو اعمل حساب عشان تراسل المشتري ده.');
+                    return;
+                }
                 const draft = currentLang === 'ar'
                     ? `بخصوص طلبك لقطعة: ${partName}، أنا عندي القطعة دي ومتاحة.`
                     : `Regarding your request for: ${partName}, I have this part available.`;

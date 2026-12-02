@@ -5261,3 +5261,27 @@ a.seller-info:hover .seller-avatar {
     opacity: 0.7;
     margin: 6px 0 0;
 }
+
+/* Signed-out visitors: a clear way in instead of a dead end */
+.guest-login-hint {
+    border: 1px dashed var(--border-color);
+    border-radius: 12px;
+    padding: 14px;
+    text-align: center;
+    background: var(--bg-color);
+}
+.guest-login-hint p {
+    margin: 0 0 10px;
+    color: var(--secondary-color);
+    font-size: 0.95rem;
+    line-height: 1.8;
+}
+.guest-login-hint .hint-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+.guest-login-hint .btn {
+    margin: 0;
+}
