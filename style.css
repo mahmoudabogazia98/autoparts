@@ -4732,3 +4732,16 @@ body.dark-mode .bubble.out, [data-theme="dark"] .bubble.out { background: #16653
     .messages-page { padding-bottom: 100px; }
     .messages-page .thread-messages { max-height: 45vh; }
 }
+
+/* Phones: keep the logged-in header on one row without covering the logo */
+.thread-form input { min-width: 0; }
+.thread-form .btn { flex-shrink: 0; }
+@media (max-width: 480px) {
+    .header-tools .home-icon-mobile { display: none !important; }
+    .header-tools { gap: 2px !important; }
+    .header-tools .btn-icon, .header-tools .btn-text { min-width: 28px !important; padding: 4px !important; font-size: 1rem !important; }
+    .nav-actions { gap: 3px !important; margin-left: 0 !important; }
+    .auth-buttons { gap: 3px !important; }
+    .auth-buttons .btn { padding: 5px 6px !important; }
+    .nav-brand { margin-right: 0 !important; flex: 1 1 auto !important; }
+}
