@@ -312,6 +312,38 @@ const initializeDB = async () => {
             }
         }
 
+        // Seller verification requests: the evidence the owner reviews before a badge is given
+        await connection.query(`
+            CREATE TABLE IF NOT EXISTS verification_requests (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT,
+                shop_name VARCHAR(255) NOT NULL,
+                sign_image LONGTEXT NOT NULL,
+                shop_phone VARCHAR(50) NOT NULL,
+                location VARCHAR(255),
+                status VARCHAR(20) DEFAULT 'pending',
+                reject_reason VARCHAR(255),
+                reviewed_by INT,
+                reviewed_at DATETIME,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        `);
+
+        // Reports from buyers about a listing or a person (impersonation, scams, wrong parts)
+        await connection.query(`
+            CREATE TABLE IF NOT EXISTS reports (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                reporter_id INT,
+                target_type VARCHAR(20) NOT NULL,
+                target_id INT NOT NULL,
+                reason VARCHAR(500) NOT NULL,
+                status VARCHAR(20) DEFAULT 'open',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        `);
+
         // Every admin action, who did it and when
         await connection.query(`
             CREATE TABLE IF NOT EXISTS admin_audit_log (
@@ -1488,6 +1520,134 @@ app.delete('/api/admin/users/:id', (req, res) => {
     });
 });
 
+// Verification requests waiting for the owner, with the evidence
+app.get('/api/admin/verifications', (req, res) => {
+    const query = `
+        SELECT v.*, u.full_name AS user_name, u.email AS user_email, u.phone AS user_phone, u.verified AS user_verified
+        FROM verification_requests v
+        LEFT JOIN users u ON u.id = v.user_id
+        ORDER BY (v.status = 'pending') DESC, v.id DESC
+        LIMIT 200
+    `;
+    db.query(query, (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json(rows);
+    });
+});
+
+// Approve (turns the badge on) or reject with a reason the seller will see
+app.put('/api/admin/verifications/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const decision = req.body.decision === 'approve' ? 'approve' : (req.body.decision === 'reject' ? 'reject' : null);
+    const reason = String(req.body.reason || '').trim().slice(0, 255);
+    if (!id || !decision) return res.status(400).json({ error: 'Invalid decision' });
+    if (decision === 'reject' && !reason) {
+        return res.status(400).json({ error: 'A reason is required so the seller knows why' });
+    }
+
+    db.query('SELECT id, user_id, status FROM verification_requests WHERE id = ?', [id], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (rows.length === 0) return res.status(404).json({ error: 'Request not found' });
+        const request = rows[0];
+        if (request.status !== 'pending') {
+            return res.status(409).json({ error: 'This request was already reviewed' });
+        }
+        const status = decision === 'approve' ? 'approved' : 'rejected';
+        db.query(
+            'UPDATE verification_requests SET status = ?, reject_reason = ?, reviewed_by = ?, reviewed_at = NOW() WHERE id = ?',
+            [status, decision === 'reject' ? reason : null, req.userId, id],
+            (updateErr) => {
+                if (updateErr) return res.status(500).json({ error: updateErr.message });
+                const finish = () => auditLog(req, 'verification.' + status, 'user', request.user_id, reason || null, () => {
+                    res.json({ message: status === 'approved' ? 'Seller verified' : 'Request rejected', status: status });
+                });
+                if (decision === 'approve') {
+                    db.query('UPDATE users SET verified = 1 WHERE id = ?', [request.user_id], (badgeErr) => {
+                        if (badgeErr) return res.status(500).json({ error: badgeErr.message });
+                        finish();
+                    });
+                } else {
+                    finish();
+                }
+            }
+        );
+    });
+});
+
+// Reports from buyers
+app.get('/api/admin/reports', (req, res) => {
+    const query = `
+        SELECT r.*, u.full_name AS reporter_name, u.email AS reporter_email,
+               CASE WHEN r.target_type = 'listing' THEN (SELECT name_ar FROM products p WHERE p.id = r.target_id)
+                    ELSE (SELECT full_name FROM users t WHERE t.id = r.target_id) END AS target_label
+        FROM reports r
+        LEFT JOIN users u ON u.id = r.reporter_id
+        ORDER BY (r.status = 'open') DESC, r.id DESC
+        LIMIT 200
+    `;
+    db.query(query, (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json(rows);
+    });
+});
+
+app.put('/api/admin/reports/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const status = req.body.status === 'closed' ? 'closed' : (req.body.status === 'open' ? 'open' : null);
+    if (!id || !status) return res.status(400).json({ error: 'Invalid status' });
+    db.query('UPDATE reports SET status = ? WHERE id = ?', [status, id], (err, result) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (result.affectedRows === 0) return res.status(404).json({ error: 'Report not found' });
+        auditLog(req, 'report.' + status, 'report', id, null, () => {
+            res.json({ message: 'Report updated', status: status });
+        });
+    });
+});
+
+// Everything about one account in one place
+app.get('/api/admin/users/:id/detail', async (req, res) => {
+    const userId = Number(req.params.id);
+    if (!userId) return res.status(400).json({ error: 'Invalid user id' });
+    try {
+        const dbp = db.promise();
+        const [users] = await dbp.query(
+            `SELECT id, full_name, email, phone, address, bio, profile_image, role, verified, is_suspended,
+                    total_sold, created_at, last_seen_at
+             FROM users WHERE id = ?`, [userId]);
+        if (users.length === 0) return res.status(404).json({ error: 'User not found' });
+
+        const [listings] = await dbp.query(
+            'SELECT id, name_ar, name_en, price, status, date, sold_at FROM products WHERE user_id = ? ORDER BY date DESC', [userId]);
+        const [received] = await dbp.query(
+            `SELECT r.stars, r.comment, r.ratee_role, r.created_at, u.full_name AS from_name
+             FROM user_ratings r LEFT JOIN users u ON u.id = r.rater_id
+             WHERE r.ratee_id = ? ORDER BY r.id DESC LIMIT 100`, [userId]);
+        const [given] = await dbp.query(
+            `SELECT r.stars, r.comment, r.ratee_role, r.created_at, u.full_name AS to_name
+             FROM user_ratings r LEFT JOIN users u ON u.id = r.ratee_id
+             WHERE r.rater_id = ? ORDER BY r.id DESC LIMIT 100`, [userId]);
+        const [threads] = await dbp.query(
+            'SELECT COUNT(DISTINCT IF(sender_id = ?, recipient_id, sender_id)) AS people, COUNT(*) AS messages FROM messages WHERE sender_id = ? OR recipient_id = ?',
+            [userId, userId, userId]);
+        const [reports] = await dbp.query(
+            "SELECT COUNT(*) AS total FROM reports WHERE target_type = 'user' AND target_id = ?", [userId]);
+        const [verification] = await dbp.query(
+            'SELECT id, shop_name, shop_phone, location, status, reject_reason, created_at FROM verification_requests WHERE user_id = ? ORDER BY id DESC LIMIT 1', [userId]);
+
+        res.json({
+            user: users[0],
+            listings: listings,
+            ratings_received: received,
+            ratings_given: given,
+            threads: threads[0] || { people: 0, messages: 0 },
+            reports_count: (reports[0] || {}).total || 0,
+            verification: verification[0] || null
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
 // Suspend (reversible) or reinstate an account: a suspended user cannot log in or use the site
 app.put('/api/admin/users/:id/suspended', (req, res) => {
     const targetId = Number(req.params.id);
@@ -1598,6 +1758,78 @@ app.put('/api/admin/listings/:id/status', (req, res) => {
         auditLog(req, 'listing.status.' + status, 'listing', Number(req.params.id), null, () => {
             res.json({ message: 'Listing updated', status: status });
         });
+    });
+});
+
+// --- Seller verification: the badge is never self-served ---
+
+// A seller sends the evidence (shop name, photo of the shop sign, a shop phone and a location)
+app.post('/api/verification-request', requireAuth, (req, res) => {
+    const shopName = String(req.body.shop_name || '').trim();
+    const signImage = String(req.body.sign_image || '');
+    const shopPhone = String(req.body.shop_phone || '').trim();
+    const location = String(req.body.location || '').trim();
+
+    if (!shopName || !signImage || !shopPhone) {
+        return res.status(400).json({ error: 'Shop name, a photo of the shop sign and a shop phone are required' });
+    }
+    if (signImage.length < 100 || !/^data:image\//.test(signImage)) {
+        return res.status(400).json({ error: 'The shop sign photo could not be read. Please upload a JPG or PNG image.' });
+    }
+
+    db.query("SELECT id FROM verification_requests WHERE user_id = ? AND status = 'pending' LIMIT 1", [req.userId], (err, pending) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (pending.length) {
+            return res.status(409).json({ error: 'You already have a verification request waiting for review' });
+        }
+        db.query(
+            'INSERT INTO verification_requests (user_id, shop_name, sign_image, shop_phone, location, status) VALUES (?, ?, ?, ?, ?, ?)',
+            [req.userId, shopName, signImage, shopPhone, location || null, 'pending'],
+            (insertErr, result) => {
+                if (insertErr) return res.status(500).json({ error: insertErr.message });
+                res.status(201).json({ message: 'Verification request sent', id: result.insertId, status: 'pending' });
+            }
+        );
+    });
+});
+
+// The seller's own request and where it stands
+app.get('/api/verification-request', requireAuth, (req, res) => {
+    db.query(
+        `SELECT id, shop_name, shop_phone, location, status, reject_reason, created_at, reviewed_at
+         FROM verification_requests WHERE user_id = ? ORDER BY id DESC LIMIT 1`,
+        [req.userId],
+        (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json(rows[0] || null);
+        }
+    );
+});
+
+// Anyone logged in can flag a listing or a person
+app.post('/api/reports', requireAuth, (req, res) => {
+    const targetType = req.body.target_type === 'user' ? 'user' : (req.body.target_type === 'listing' ? 'listing' : null);
+    const targetId = Number(req.body.target_id);
+    const reason = String(req.body.reason || '').trim().slice(0, 500);
+
+    if (!targetType || !targetId) return res.status(400).json({ error: 'Invalid report target' });
+    if (!reason) return res.status(400).json({ error: 'Please write a short reason' });
+    if (targetType === 'user' && targetId === Number(req.userId)) {
+        return res.status(400).json({ error: 'You cannot report your own account' });
+    }
+
+    const table = targetType === 'user' ? 'users' : 'products';
+    db.query('SELECT id FROM ' + table + ' WHERE id = ?', [targetId], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (rows.length === 0) return res.status(404).json({ error: 'The reported item no longer exists' });
+        db.query(
+            'INSERT INTO reports (reporter_id, target_type, target_id, reason, status) VALUES (?, ?, ?, ?, ?)',
+            [req.userId, targetType, targetId, reason, 'open'],
+            (insertErr, result) => {
+                if (insertErr) return res.status(500).json({ error: insertErr.message });
+                res.status(201).json({ message: 'Report sent', id: result.insertId });
+            }
+        );
     });
 });
 

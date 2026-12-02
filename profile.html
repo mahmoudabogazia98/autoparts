@@ -68,6 +68,9 @@
                             <button type="button" id="pubMessageBtn" class="btn btn-primary" style="display:none;">
                                 <i class="fas fa-comment-dots"></i> <span id="pubMessageBtnText"></span>
                             </button>
+                            <button type="button" id="pubReportBtn" class="btn btn-outline">
+                                <i class="fas fa-flag"></i> <span id="pubReportBtnText">بلّغ عن الحساب</span>
+                            </button>
                         </div>
                         <div class="profile-rating-summary">
                             <span class="rating-pill" id="pubSellerRatingPill"></span>
@@ -172,6 +175,19 @@
         </div>
     </footer>
     <script src="script.js"></script>
+    <script>
+        // Report a person from their profile
+        (function () {
+            const btn = document.getElementById('pubReportBtn');
+            if (!btn) return;
+            const params = new URLSearchParams(location.search);
+            const targetId = Number(params.get('user'));
+            if (!targetId) { btn.style.display = 'none'; return; }
+            btn.addEventListener('click', function () {
+                if (typeof reportTarget === 'function') reportTarget('user', targetId);
+            });
+        })();
+    </script>
     <script>
         // --- Public profile page: one person's photo, bio, location, shop photos, ratings and listings ---
         (function () {

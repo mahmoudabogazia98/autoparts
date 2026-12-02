@@ -76,6 +76,7 @@
                     <a href="#" class="active" data-i18n="my_listings" id="showListingsBtn">My Listings</a>
                     <a href="#" data-i18n="my_requests_sidebar" id="showRequestsBtn">My Part Requests</a>
                     <a href="#" data-i18n="profile_settings" id="showProfileBtn">Profile Settings</a>
+                    <a href="#" id="showVerificationBtn">طلب توثيق البائع</a>
                     <a href="requests.html" data-i18n="requests_title">View Part Requests</a>
                     <a href="#" data-i18n="upload_new" id="openUploadBtn">Upload New Product</a>
                     <a href="index.html" data-i18n="nav_brand">Back to Home</a>
@@ -220,6 +221,35 @@
                             <input type="file" id="shopPhotoInput" accept="image/*" hidden>
                         </div>
                     </div>
+                </div>
+
+                <!-- Verification request: the badge is granted by the owner after review -->
+                <div id="verificationSection" style="display: none;">
+                    <h2 style="margin-bottom:8px;">توثيق البائع</h2>
+                    <p class="section-desc" style="margin-bottom:18px;">لو عندك محل أو ورشة، ابعت صورة لافتة المحل ورقم أرضي أو رقم المحل، والمالك هيراجع الطلب ويفعّل علامة التوثيق على بروفايلك.</p>
+                    <div id="verificationStatus" class="profile-error" style="display:none;"></div>
+                    <form id="verificationForm" class="profile-edit-grid">
+                        <div class="form-group">
+                            <label for="verifShopName">اسم المحل</label>
+                            <input type="text" id="verifShopName" required placeholder="مثال: مركز النجار لقطع الغيار">
+                        </div>
+                        <div class="form-group">
+                            <label for="verifShopPhone">رقم تليفون المحل (أرضي أو موبايل المحل)</label>
+                            <input type="tel" id="verifShopPhone" required placeholder="مثال: 0403333333">
+                        </div>
+                        <div class="form-group">
+                            <label for="verifLocation">مكان المحل</label>
+                            <input type="text" id="verifLocation" placeholder="مثال: طنطا، الغربية">
+                        </div>
+                        <div class="form-group">
+                            <label for="verifSignInput">صورة لافتة المحل</label>
+                            <input type="file" id="verifSignInput" accept="image/*" required>
+                            <div id="verifSignPreview" class="image-preview-box-elegant" style="margin-top:10px;"></div>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary btn-lg" id="verifSubmitBtn">ابعت طلب التوثيق</button>
+                        </div>
+                    </form>
                 </div>
             </section>
         </div>
@@ -428,5 +458,105 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="script.js"></script>
+    <script>
+        // Verification request form on the dashboard
+        (function () {
+            const section = document.getElementById('verificationSection');
+            const link = document.getElementById('showVerificationBtn');
+            if (!section || !link) return;
+
+            const otherSections = ['listingsSection', 'requestsSection', 'profileSection'];
+            const otherLinks = ['showListingsBtn', 'showRequestsBtn', 'showProfileBtn'];
+
+            link.addEventListener('click', function (e) {
+                e.preventDefault();
+                otherSections.forEach(function (id) {
+                    const el = document.getElementById(id);
+                    if (el) el.style.display = 'none';
+                });
+                otherLinks.forEach(function (id) {
+                    const el = document.getElementById(id);
+                    if (el) el.classList.remove('active');
+                });
+                link.classList.add('active');
+                section.style.display = 'block';
+                loadStatus();
+            });
+
+            otherLinks.forEach(function (id) {
+                const el = document.getElementById(id);
+                if (el) el.addEventListener('click', function () { section.style.display = 'none'; });
+            });
+
+            const statusBox = document.getElementById('verificationStatus');
+            const form = document.getElementById('verificationForm');
+            const signInput = document.getElementById('verifSignInput');
+            const preview = document.getElementById('verifSignPreview');
+            let signData = '';
+
+            signInput.addEventListener('change', function () {
+                const file = signInput.files && signInput.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = function () {
+                    signData = String(reader.result);
+                    preview.innerHTML = '<img src="' + signData + '" alt="" style="max-width:220px; border-radius:10px;">';
+                };
+                reader.readAsDataURL(file);
+            });
+
+            function showStatus(text, ok) {
+                statusBox.style.display = 'block';
+                statusBox.textContent = text;
+                statusBox.style.color = ok ? '#166534' : '#b91c1c';
+            }
+
+            async function loadStatus() {
+                try {
+                    const res = await fetch(API_URL + '/api/verification-request');
+                    if (res.status === 401) { showStatus('لازم تسجل دخول الأول.', false); return; }
+                    const data = await res.json();
+                    if (!data) {
+                        showStatus('لسه مبعتش طلب توثيق. املأ البيانات تحت.', true);
+                        return;
+                    }
+                    if (data.status === 'pending') {
+                        showStatus('طلبك اتبعت وهو تحت المراجعة من المالك.', true);
+                        form.style.display = 'none';
+                    } else if (data.status === 'approved') {
+                        showStatus('تم توثيق حسابك ✔', true);
+                        form.style.display = 'none';
+                    } else if (data.status === 'rejected') {
+                        showStatus('الطلب اترفض: ' + (data.reject_reason || 'من غير سبب مكتوب') + '. تقدر تعدّل البيانات وتبعت تاني.', false);
+                        form.style.display = 'block';
+                    }
+                } catch (e) { showStatus('مش عارف أجيب حالة الطلب دلوقتي.', false); }
+            }
+
+            form.addEventListener('submit', async function (e) {
+                e.preventDefault();
+                if (!signData) { showStatus('لازم ترفع صورة لافتة المحل.', false); return; }
+                const btn = document.getElementById('verifSubmitBtn');
+                btn.disabled = true;
+                try {
+                    const res = await fetch(API_URL + '/api/verification-request', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            shop_name: document.getElementById('verifShopName').value.trim(),
+                            shop_phone: document.getElementById('verifShopPhone').value.trim(),
+                            location: document.getElementById('verifLocation').value.trim(),
+                            sign_image: signData
+                        })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) { showStatus(data.error || 'الطلب مابعتش', false); return; }
+                    showStatus('طلبك اتبعت وهو تحت المراجعة من المالك.', true);
+                    form.style.display = 'none';
+                } catch (err) { showStatus('الطلب مابعتش', false); }
+                finally { btn.disabled = false; }
+            });
+        })();
+    </script>
 </body>
 </html>

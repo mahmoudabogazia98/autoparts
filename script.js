@@ -695,6 +695,9 @@ function openProductDetail(id) {
             ${isSold ? 'disabled' : ''}>
             <i class="fab fa-whatsapp"></i> ${isSold ? (currentLang === 'en' ? 'SOLD OUT' : 'تم البيع') : translations[currentLang].btn_buy}
         </button>
+        <button class="btn btn-outline btn-block" style="margin-top:8px;" onclick="reportTarget('listing', ${p.id})">
+            <i class="fas fa-flag"></i> ${currentLang === 'en' ? 'Report this listing' : 'بلّغ عن الإعلان'}
+        </button>
     `;
 
     modal.style.display = 'block';
@@ -712,6 +715,31 @@ function setupDetailListeners() {
         if (event.target == ratingModal) ratingModal.style.display = 'none';
     };
 }
+
+// Anyone can flag a listing or a person; the report lands in the owner's panel
+async function reportTarget(targetType, targetId) {
+    const ask = currentLang === 'en'
+        ? 'Why are you reporting this? A short reason:'
+        : 'سبب البلاغ؟ اكتب سبب قصير:';
+    const reason = window.prompt(ask, '');
+    if (!reason || !reason.trim()) return;
+    try {
+        const res = await fetch(API_URL + '/api/reports', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target_type: targetType, target_id: Number(targetId), reason: reason.trim() })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            window.alert(data.message_ar || data.error || (currentLang === 'en' ? 'Could not send the report' : 'البلاغ مابعتش'));
+            return;
+        }
+        window.alert(currentLang === 'en' ? 'Thanks, the report reached the owner.' : 'شكرًا، البلاغ وصل للمالك.');
+    } catch (e) {
+        window.alert(currentLang === 'en' ? 'Could not send the report' : 'البلاغ مابعتش');
+    }
+}
+window.reportTarget = reportTarget;
 
 window.openProductDetail = openProductDetail;
 

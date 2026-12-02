@@ -59,6 +59,8 @@
                 <button class="admin-tab active" data-tab="users" id="tabUsers"></button>
                 <button class="admin-tab" data-tab="listings" id="tabListings"></button>
                 <button class="admin-tab" data-tab="requests" id="tabRequests"></button>
+                <button class="admin-tab" data-tab="verifications" id="tabVerifications"></button>
+                <button class="admin-tab" data-tab="reports" id="tabReports"></button>
                 <button class="admin-tab" data-tab="activity" id="tabActivity"></button>
             </div>
 
@@ -75,12 +77,29 @@
                 <div class="admin-table-wrap"><table class="admin-table" id="requestsTable"></table></div>
             </div>
 
+            <div class="admin-tab-panel" id="panelVerifications" style="display:none;">
+                <p class="muted" id="verificationsHint"></p>
+                <div class="admin-table-wrap"><table class="admin-table" id="verificationsTable"></table></div>
+            </div>
+
+            <div class="admin-tab-panel" id="panelReports" style="display:none;">
+                <p class="muted" id="reportsHint"></p>
+                <div class="admin-table-wrap"><table class="admin-table" id="reportsTable"></table></div>
+            </div>
+
             <div class="admin-tab-panel" id="panelActivity" style="display:none;">
                 <p class="muted" id="activityHint"></p>
                 <div class="admin-table-wrap"><table class="admin-table" id="activityTable"></table></div>
             </div>
         </section>
     </main>
+
+    <div id="userDetailModal" class="modal">
+        <div class="modal-content" style="max-width:900px; max-height:85vh; overflow:auto;">
+            <span class="close-modal" id="closeUserDetail">&times;</span>
+            <div id="userDetailBody"></div>
+        </div>
+    </div>
 
     <!-- Footer -->
     <footer class="footer">
@@ -206,7 +225,7 @@
                         <td>
                             <div class="admin-user-cell">
                                 <span class="online-dot ${online ? 'online' : ''}"></span>
-                                <a href="profile.html?user=${u.id}" target="_blank" rel="noopener">${u.full_name || '-'}</a>
+                                <a href="#" onclick="adminOpenUser(${u.id}); return false;">${u.full_name || '-'}</a>
                                 ${verified ? '<span class="verified-badge"><i class="fas fa-circle-check"></i></span>' : ''}
                                 ${isAdmin ? '<span class="admin-role">' + t('Admin', 'أدمن') + '</span>' : ''}
                                 ${suspended ? '<span class="admin-role suspended-role">' + t('Suspended', 'موقوف') + '</span>' : ''}
@@ -318,6 +337,103 @@
                     <tbody>${rows || '<tr><td colspan="5" class="muted">' + t('Nothing yet', 'لسه مفيش حاجة') + '</td></tr>'}</tbody>`;
             }
 
+            function renderVerifications(rows) {
+                const body = rows.map(v => {
+                    const pending = v.status === 'pending';
+                    return `<tr>
+                        <td>${v.id}</td>
+                        <td>${v.user_name || ('#' + v.user_id)}<br><span class="muted">${v.user_email || ''}</span></td>
+                        <td>${v.shop_name || '-'}<br><span class="muted">${v.location || ''}</span></td>
+                        <td>${v.shop_phone || '-'}</td>
+                        <td><a href="${v.sign_image}" target="_blank" rel="noopener"><img src="${v.sign_image}" alt="" style="width:90px; height:70px; object-fit:cover; border-radius:8px;"></a></td>
+                        <td><span class="admin-status ${v.status}">${v.status}</span>${v.reject_reason ? '<br><span class="muted">' + v.reject_reason + '</span>' : ''}</td>
+                        <td>${fmtDateTime(v.created_at)}</td>
+                        <td>${pending ? `
+                            <button class="btn btn-sm btn-primary" onclick="adminReviewVerification(${v.id}, 'approve')">${t('Approve', 'موافقة')}</button>
+                            <button class="btn btn-sm btn-danger" onclick="adminReviewVerification(${v.id}, 'reject')">${t('Reject', 'رفض')}</button>
+                        ` : '-'}</td>
+                    </tr>`;
+                }).join('');
+                el('verificationsTable').innerHTML = `
+                    <thead><tr>
+                        <th>#</th><th>${t('Seller', 'البائع')}</th><th>${t('Shop', 'المحل')}</th><th>${t('Shop phone', 'تليفون المحل')}</th>
+                        <th>${t('Shop sign', 'لافتة المحل')}</th><th>${t('Status', 'الحالة')}</th><th>${t('Requested', 'تاريخ الطلب')}</th><th>${t('Review', 'مراجعة')}</th>
+                    </tr></thead>
+                    <tbody>${body || '<tr><td colspan="8" class="muted">' + t('No requests', 'لا يوجد طلبات') + '</td></tr>'}</tbody>`;
+            }
+
+            function renderReports(rows) {
+                const body = rows.map(r => `<tr>
+                    <td>${r.id}</td>
+                    <td>${r.reporter_name || ('#' + r.reporter_id)}</td>
+                    <td>${r.target_type} #${r.target_id}<br><span class="muted">${r.target_label || ''}</span></td>
+                    <td>${r.reason || '-'}</td>
+                    <td><span class="admin-status ${r.status}">${r.status}</span></td>
+                    <td>${fmtDateTime(r.created_at)}</td>
+                    <td>${r.status === 'open'
+                        ? `<button class="btn btn-sm btn-outline" onclick="adminCloseReport(${r.id})">${t('Mark handled', 'تم التعامل')}</button>`
+                        : `<button class="btn btn-sm btn-outline" onclick="adminReopenReport(${r.id})">${t('Reopen', 'إعادة فتح')}</button>`}</td>
+                </tr>`).join('');
+                el('reportsTable').innerHTML = `
+                    <thead><tr>
+                        <th>#</th><th>${t('Reporter', 'المُبلِّغ')}</th><th>${t('Target', 'الهدف')}</th><th>${t('Reason', 'السبب')}</th>
+                        <th>${t('Status', 'الحالة')}</th><th>${t('When', 'الوقت')}</th><th>${t('Action', 'إجراء')}</th>
+                    </tr></thead>
+                    <tbody>${body || '<tr><td colspan="7" class="muted">' + t('No reports', 'لا يوجد بلاغات') + '</td></tr>'}</tbody>`;
+            }
+
+            function renderUserDetail(d) {
+                const u = d.user || {};
+                const rows = (list) => list.length
+                    ? list.map(x => `<li>${x}</li>`).join('')
+                    : '<li class="muted">' + t('None', 'مفيش') + '</li>';
+                const listings = (d.listings || []).map(p =>
+                    `<li>#${p.id} ${p.name_ar || p.name_en || ''} - ${formatPrice(p.price)} - ${p.status}</li>`).join('');
+                const received = (d.ratings_received || []).map(r =>
+                    `<li>${'★'.repeat(Number(r.stars) || 0)} ${r.comment || ''} <span class="muted">(${r.ratee_role} from ${r.from_name || '-'})</span></li>`).join('');
+                const given = (d.ratings_given || []).map(r =>
+                    `<li>${'★'.repeat(Number(r.stars) || 0)} ${r.comment || ''} <span class="muted">(${r.ratee_role} to ${r.to_name || '-'})</span></li>`).join('');
+                el('userDetailBody').innerHTML = `
+                    <h2 style="margin-bottom:6px;">${u.full_name || '-'} ${Number(u.verified) === 1 ? '<span class="verified-badge"><i class="fas fa-circle-check"></i></span>' : ''}</h2>
+                    <p class="muted" style="margin-bottom:16px;">#${u.id} | ${u.role === 'admin' ? t('Admin', 'أدمن') : t('User', 'مستخدم')}
+                        ${Number(u.is_suspended) === 1 ? '| ' + t('Suspended', 'موقوف') : ''}
+                        ${Number(u.verified) === 1 ? '| ' + t('Verified', 'موثّق') : '| ' + t('Not verified', 'غير موثّق')}</p>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:18px;">
+                        <div>
+                            <h3>${t('Account', 'الحساب')}</h3>
+                            <ul>
+                                <li>${t('Email', 'البريد')}: ${u.email || '-'}</li>
+                                <li>${t('Phone', 'الهاتف')}: ${u.phone || '-'}</li>
+                                <li>${t('Location', 'المكان')}: ${u.address || '-'}</li>
+                                <li>${t('Bio', 'الوصف')}: ${u.bio || '-'}</li>
+                                <li>${t('Joined', 'سجل')}: ${fmtDate(u.created_at)}</li>
+                                <li>${t('Last seen', 'آخر ظهور')}: ${u.last_seen_at ? fmtDateTime(u.last_seen_at) : '-'}</li>
+                                <li>${t('Sold', 'مباع')}: ${u.total_sold || 0}</li>
+                                <li>${t('Threads', 'المحادثات')}: ${(d.threads || {}).people || 0} ${t('people', 'أشخاص')} / ${(d.threads || {}).messages || 0} ${t('messages', 'رسائل')}</li>
+                                <li>${t('Reports about this account', 'بلاغات عن الحساب')}: ${d.reports_count || 0}</li>
+                            </ul>
+                        </div>
+                        <div>
+                            <h3>${t('Verification', 'التوثيق')}</h3>
+                            <ul>${rows(d.verification
+                                ? [d.verification.status + ' - ' + (d.verification.shop_name || '') + (d.verification.reject_reason ? ' (' + d.verification.reject_reason + ')' : '')]
+                                : [])}</ul>
+                            <h3 style="margin-top:14px;">${t('Ratings received', 'تقييمات عليه')}</h3>
+                            <ul>${received || '<li class="muted">' + t('None', 'مفيش') + '</li>'}</ul>
+                            <h3 style="margin-top:14px;">${t('Ratings given', 'تقييمات منه')}</h3>
+                            <ul>${given || '<li class="muted">' + t('None', 'مفيش') + '</li>'}</ul>
+                        </div>
+                    </div>
+                    <h3 style="margin-top:16px;">${t('Listings', 'الإعلانات')} (${(d.listings || []).length})</h3>
+                    <ul>${listings || '<li class="muted">' + t('None', 'مفيش') + '</li>'}</ul>
+                    <div style="margin-top:18px; display:flex; gap:8px; flex-wrap:wrap;">
+                        <a class="btn btn-outline btn-sm" href="profile.html?user=${u.id}" target="_blank" rel="noopener">${t('Public profile', 'البروفايل العام')}</a>
+                        ${u.role === 'admin' ? '' : `<button class="btn btn-sm ${Number(u.is_suspended) === 1 ? 'btn-primary' : 'btn-outline'}" onclick="adminSetSuspended(${u.id}, ${Number(u.is_suspended) === 1 ? 0 : 1}, '${(u.full_name || '').replace(/'/g, '')}')">${Number(u.is_suspended) === 1 ? t('Reinstate', 'رجّعه') : t('Suspend', 'إيقاف')}</button>`}
+                        <button class="btn btn-sm btn-outline" onclick="adminSetVerified(${u.id}, ${Number(u.verified) === 1 ? 0 : 1})">${Number(u.verified) === 1 ? t('Remove badge', 'إزالة التوثيق') : t('Verify', 'توثيق')}</button>
+                    </div>`;
+                el('userDetailModal').style.display = 'block';
+            }
+
             async function api(path, options) {
                 const res = await fetch(API_URL + path, options);
                 if (res.status === 403) {
@@ -340,6 +456,10 @@
                     renderListings(listings);
                     const requests = await api('/admin/requests');
                     renderRequests(requests);
+                    const verifications = await api('/admin/verifications');
+                    renderVerifications(verifications);
+                    const reports = await api('/admin/reports');
+                    renderReports(reports);
                     const activity = await api('/admin/audit');
                     renderActivity(activity);
                 } catch (err) {
@@ -369,6 +489,57 @@
                 try {
                     await api('/admin/users/' + userId, { method: 'DELETE' });
                     showToast(t('User deleted', 'تم حذف المستخدم'), 'success');
+                    loadAll();
+                } catch (err) { showToast(err.message, 'error'); }
+            };
+
+            window.adminOpenUser = async function (userId) {
+                try {
+                    const data = await api('/admin/users/' + userId + '/detail');
+                    renderUserDetail(data);
+                } catch (err) { showToast(err.message, 'error'); }
+            };
+
+            window.adminReviewVerification = async function (id, decision) {
+                let reason = '';
+                if (decision === 'reject') {
+                    reason = window.prompt(t('Why are you rejecting this request? The seller will see this reason.',
+                                             'سبب الرفض؟ البائع هيشوف السبب ده.'), '') || '';
+                    if (!reason.trim()) return;
+                } else if (!confirm(t('Approve this seller and turn the verified badge on?', 'توافق على البائع وتفعّل علامة التوثيق؟'))) {
+                    return;
+                }
+                try {
+                    await api('/admin/verifications/' + id, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ decision: decision, reason: reason.trim() })
+                    });
+                    showToast(decision === 'approve' ? t('Seller verified', 'تم توثيق البائع') : t('Request rejected', 'تم رفض الطلب'), 'success');
+                    loadAll();
+                } catch (err) { showToast(err.message, 'error'); }
+            };
+
+            window.adminCloseReport = async function (id) {
+                if (!confirm(t('Mark this report as handled?', 'تعليم البلاغ كتم التعامل معه؟'))) return;
+                try {
+                    await api('/admin/reports/' + id, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ status: 'closed' })
+                    });
+                    showToast(t('Report closed', 'تم إغلاق البلاغ'), 'success');
+                    loadAll();
+                } catch (err) { showToast(err.message, 'error'); }
+            };
+
+            window.adminReopenReport = async function (id) {
+                try {
+                    await api('/admin/reports/' + id, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ status: 'open' })
+                    });
                     loadAll();
                 } catch (err) { showToast(err.message, 'error'); }
             };
@@ -448,6 +619,8 @@
                 el('panelUsers').style.display = tab === 'users' ? 'block' : 'none';
                 el('panelListings').style.display = tab === 'listings' ? 'block' : 'none';
                 el('panelRequests').style.display = tab === 'requests' ? 'block' : 'none';
+                el('panelVerifications').style.display = tab === 'verifications' ? 'block' : 'none';
+                el('panelReports').style.display = tab === 'reports' ? 'block' : 'none';
                 el('panelActivity').style.display = tab === 'activity' ? 'block' : 'none';
             }
 
@@ -457,7 +630,13 @@
                 el('tabUsers').textContent = t('Users', 'المستخدمين');
                 el('tabListings').textContent = t('Listings', 'الإعلانات');
                 el('tabRequests').textContent = t('Requests', 'الطلبات');
+                el('tabVerifications').textContent = t('Verification', 'التوثيق');
+                el('tabReports').textContent = t('Reports', 'البلاغات');
                 el('tabActivity').textContent = t('Activity', 'السجل');
+                el('verificationsHint').textContent = t('Sellers asking for a verified badge, with their evidence. Approving turns the badge on.', 'بائعين طالبين التوثيق مع الأدلة. الموافقة بتفعّل العلامة.');
+                el('reportsHint').textContent = t('Reports from buyers about a listing or a person.', 'بلاغات من المشترين عن إعلان أو شخص.');
+                const closeBtn = el('closeUserDetail');
+                if (closeBtn) closeBtn.onclick = function () { el('userDetailModal').style.display = 'none'; };
                 el('activityHint').textContent = t('Every action taken in this panel, newest first.', 'كل حاجة اتعملت في اللوحة، الأحدث الأول.');
                 el('adminUserSearch').placeholder = t('Search by name, email or phone', 'ابحث بالاسم أو البريد أو الهاتف');
 
