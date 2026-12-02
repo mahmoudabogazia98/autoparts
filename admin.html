@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Requests - AutoParts Hub</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&family=Cairo:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚙️</text></svg>">
+</head>
+<body class="light-mode">
+    <header class="navbar">
+        <div class="container navbar-grid">
+            <div class="nav-brand"><a href="index.html" data-i18n="nav_brand">AutoParts Hub</a></div>
+            
+            <!-- Right: Actions -->
+            <div class="nav-actions">
+                <!-- Auth -->
+                <div class="auth-buttons">
+                    <a href="login.html" class="btn btn-outline" data-i18n="login"><i class="fas fa-sign-in-alt"></i> <span>Login</span></a>
+                    <a href="register.html" class="btn btn-primary" data-i18n="register"><i class="fas fa-user-plus"></i> <span>Register</span></a>
+                </div>
+
+                <div class="header-tools">
+                    <a href="index.html" class="btn-icon home-icon-mobile" title="Home" data-i18n-title="home_title">
+                        <i class="fas fa-home"></i>
+                    </a>
+                    <a href="requests.html" class="btn-icon" title="Requests" data-i18n-title="requests_title">
+                        <i class="fas fa-clipboard-list"></i>
+                    </a>
+                    <button id="themeToggle" class="btn-icon" title="Toggle Theme">
+                        <i class="fas fa-moon" id="themeIcon"></i>
+                    </button>
+                    <button id="langToggle" class="btn-text" title="Toggle Language">
+                        <span id="langText">AR</span>
+                    </button>
+                    <button class="badge-container btn-icon" id="openFavoritesModal" title="Favorites" data-i18n-title="favorites_title">
+                        <span id="favoritesCount" class="badge">0</span>
+                        <span class="icon">❤️</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container py-40 admin-page">
+        <div class="admin-header">
+            <h1 id="adminTitle">لوحة المالك</h1>
+            <p class="muted" id="adminSubtitle"></p>
+        </div>
+
+        <div id="adminError" class="profile-error" style="display:none;"></div>
+
+        <section class="admin-stats" id="adminStats"></section>
+
+        <section class="admin-section">
+            <div class="admin-tabs">
+                <button class="admin-tab active" data-tab="users" id="tabUsers"></button>
+                <button class="admin-tab" data-tab="listings" id="tabListings"></button>
+                <button class="admin-tab" data-tab="requests" id="tabRequests"></button>
+            </div>
+
+            <div class="admin-tab-panel" id="panelUsers">
+                <input type="search" id="adminUserSearch" class="admin-search" placeholder="">
+                <div class="admin-table-wrap"><table class="admin-table" id="usersTable"></table></div>
+            </div>
+
+            <div class="admin-tab-panel" id="panelListings" style="display:none;">
+                <div class="admin-table-wrap"><table class="admin-table" id="listingsTable"></table></div>
+            </div>
+
+            <div class="admin-tab-panel" id="panelRequests" style="display:none;">
+                <div class="admin-table-wrap"><table class="admin-table" id="requestsTable"></table></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container footer-grid">
+            <!-- Column 1: Brand -->
+            <div class="footer-col brand-col">
+                <h3 class="footer-logo">AutoParts<span>Hub</span></h3>
+                <p data-i18n="footer_about_text">The most reliable car parts marketplace with instant updates and smart search.</p>
+                <div class="social-links">
+                    <a href="#" title="Facebook">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.469h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+                    </a>
+                    <a href="#" title="Twitter">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.84 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"/></svg>
+                    </a>
+                    <a href="#" title="Instagram">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.981 1.28.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.668-.072-4.947C23.727 2.688 21.31 0.273 16.948.073 15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg>
+                    </a>
+                    <a href="#" title="LinkedIn">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Column 2: Quick Links -->
+            <div class="footer-col">
+                <h4 data-i18n="footer_quick_links">Quick Links</h4>
+                <ul>
+                    <li><a href="index.html" data-i18n="nav_brand">Home</a></li>
+                    <li><a href="requests.html" data-i18n="requests_title">Part Requests</a></li>
+                    <li><a href="product.html" data-i18n="products_all">All Products</a></li>
+                    <li><a href="dashboard.html" data-i18n="dashboard">Dashboard</a></li>
+                    <li><a href="login.html" data-i18n="login">Login</a></li>
+                    <li><a href="#" data-i18n="footer_support">Help & Support</a></li>
+                </ul>
+            </div>
+
+            <!-- Column 3: Contact Info -->
+            <div class="footer-col">
+                <h4 data-i18n="footer_contact_title">Contact Us</h4>
+                <ul class="contact-info">
+                    <li><span>📍</span> <span data-i18n="footer_address">Egypt</span></li>
+                    <li><span>📞</span> <span data-i18n="admin_phone">01093496054</span></li>
+                    <li><span>✉️</span> <span data-i18n="admin_email">mahmoud.hosni.24114@gmail.com</span></li>
+                </ul>
+            </div>
+        </div>
+        
+        <div class="footer-bottom">
+            <div class="container flex-between">
+                <p>&copy; 2026 AutoParts Hub. <span data-i18n="rights_reserved">All Rights Reserved.</span></p>
+                <div class="footer-terms">
+                    <a href="#" data-i18n="footer_terms_title">Terms</a> | 
+                    <a href="#" data-i18n="privacy_policy">Privacy Policy</a>
+                </div>
+            </div>
+        </div>
+    </footer>
+    <script src="script.js"></script>
+    <script>
+        // --- Owner / admin panel: every user, listing and request, site stats and who is online ---
+        (function () {
+            const t = (en, ar) => (currentLang === 'en' ? en : ar);
+            const el = (id) => document.getElementById(id);
+            let loadedUsers = [];
+            let currentTab = 'users';
+
+            function fmtDate(value) {
+                if (!value) return '-';
+                try {
+                    return new Date(value).toLocaleDateString(currentLang === 'en' ? 'en-US' : 'ar-EG');
+                } catch (e) { return '-'; }
+            }
+
+            function fmtDateTime(value) {
+                if (!value) return '-';
+                try {
+                    return new Date(value).toLocaleString(currentLang === 'en' ? 'en-US' : 'ar-EG');
+                } catch (e) { return '-'; }
+            }
+
+            function renderStats(data) {
+                const s = data.stats || {};
+                const cards = [
+                    { label: t('Users', 'المستخدمين'), value: s.users_total || 0, icon: 'fa-users' },
+                    { label: t('Online now', 'متصل الآن') + ' (' + (data.online_window_minutes || 5) + t('m', ' د') + ')', value: s.users_online || 0, icon: 'fa-signal', highlight: true },
+                    { label: t('New this week', 'جداد هذا الأسبوع'), value: s.users_new_week || 0, icon: 'fa-user-plus' },
+                    { label: t('Available listings', 'إعلانات متاحة'), value: s.listings_available || 0, icon: 'fa-box' },
+                    { label: t('Hidden listings', 'إعلانات مخفية'), value: s.listings_hidden || 0, icon: 'fa-eye-slash' },
+                    { label: t('Sold listings', 'إعلانات مباعة'), value: s.listings_sold || 0, icon: 'fa-check' },
+                    { label: t('Value of available listings', 'قيمة الإعلانات المتاحة'), value: formatPrice(s.listings_value || 0), icon: 'fa-coins' },
+                    { label: t('Part requests', 'طلبات القطع'), value: s.requests_total || 0, icon: 'fa-clipboard-list' },
+                    { label: t('Ratings', 'التقييمات'), value: s.ratings_total || 0, icon: 'fa-star' }
+                ];
+                el('adminStats').innerHTML = cards.map(c => `
+                    <div class="admin-stat-card ${c.highlight ? 'highlight' : ''}">
+                        <i class="fas ${c.icon}"></i>
+                        <div>
+                            <div class="admin-stat-value">${c.value}</div>
+                            <div class="admin-stat-label">${c.label}</div>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            function renderUsers(users) {
+                loadedUsers = users;
+                const rows = users.map(u => {
+                    const online = Number(u.is_online) === 1;
+                    const verified = Number(u.verified) === 1;
+                    const rating = Number(u.ratings_count) > 0 ? Number(u.seller_rating).toFixed(1) + ' (' + u.ratings_count + ')' : '-';
+                    return `<tr>
+                        <td>${u.id}</td>
+                        <td>
+                            <div class="admin-user-cell">
+                                <span class="online-dot ${online ? 'online' : ''}"></span>
+                                <a href="profile.html?user=${u.id}" target="_blank" rel="noopener">${u.full_name || '-'}</a>
+                                ${verified ? '<span class="verified-badge"><i class="fas fa-circle-check"></i></span>' : ''}
+                                ${u.role === 'admin' ? '<span class="admin-role">' + t('Owner', 'المالك') + '</span>' : ''}
+                            </div>
+                        </td>
+                        <td>${u.email || '-'}</td>
+                        <td>${u.phone || '-'}</td>
+                        <td>${u.listings_count || 0}</td>
+                        <td>${rating}</td>
+                        <td>${fmtDate(u.created_at)}</td>
+                        <td>${u.last_seen_at ? fmtDateTime(u.last_seen_at) : '-'}</td>
+                        <td>
+                            <button class="btn btn-sm ${verified ? 'btn-outline' : 'btn-primary'}" onclick="adminSetVerified(${u.id}, ${verified ? 0 : 1})">
+                                ${verified ? t('Remove badge', 'إزالة التوثيق') : t('Verify', 'توثيق')}
+                            </button>
+                        </td>
+                    </tr>`;
+                }).join('');
+                el('usersTable').innerHTML = `
+                    <thead><tr>
+                        <th>#</th><th>${t('Name', 'الاسم')}</th><th>${t('Email', 'البريد')}</th><th>${t('Phone', 'الهاتف')}</th>
+                        <th>${t('Listings', 'الإعلانات')}</th><th>${t('Rating', 'التقييم')}</th><th>${t('Joined', 'تاريخ التسجيل')}</th>
+                        <th>${t('Last seen', 'آخر ظهور')}</th><th>${t('Badge', 'التوثيق')}</th>
+                    </tr></thead>
+                    <tbody>${rows || '<tr><td colspan="9" class="muted">' + t('No users', 'لا يوجد مستخدمين') + '</td></tr>'}</tbody>`;
+            }
+
+            function renderListings(listings) {
+                const rows = listings.map(p => {
+                    const name = currentLang === 'en' ? p.name_en : p.name_ar;
+                    const hidden = p.status === 'hidden';
+                    return `<tr>
+                        <td>${p.id}</td>
+                        <td><img src="${p.image}" alt="" style="width:56px; height:56px; object-fit:cover; border-radius:8px;"></td>
+                        <td>${name}</td>
+                        <td>${p.seller_name || '-'}</td>
+                        <td>${formatPrice(p.price)}</td>
+                        <td><span class="admin-status ${p.status}">${p.status}</span></td>
+                        <td>${fmtDate(p.date)}</td>
+                        <td>
+                            <button class="btn btn-sm ${hidden ? 'btn-primary' : 'btn-outline'}" onclick="adminSetListingStatus(${p.id}, '${hidden ? 'available' : 'hidden'}')">
+                                ${hidden ? t('Show', 'إظهار') : t('Hide', 'إخفاء')}
+                            </button>
+                        </td>
+                    </tr>`;
+                }).join('');
+                el('listingsTable').innerHTML = `
+                    <thead><tr>
+                        <th>#</th><th></th><th>${t('Listing', 'الإعلان')}</th><th>${t('Seller', 'البائع')}</th>
+                        <th>${t('Price', 'السعر')}</th><th>${t('Status', 'الحالة')}</th><th>${t('Date', 'التاريخ')}</th><th>${t('Action', 'إجراء')}</th>
+                    </tr></thead>
+                    <tbody>${rows || '<tr><td colspan="8" class="muted">' + t('No listings', 'لا يوجد إعلانات') + '</td></tr>'}</tbody>`;
+            }
+
+            function renderRequests(requests) {
+                const rows = requests.map(r => `<tr>
+                    <td>${r.id}</td>
+                    <td>${r.part_name || '-'}</td>
+                    <td>${r.requester_name || '-'}</td>
+                    <td>${r.category || '-'}</td>
+                    <td>${r.location || '-'}</td>
+                    <td>${r.phone || '-'}</td>
+                    <td>${fmtDate(r.created_at)}</td>
+                </tr>`).join('');
+                el('requestsTable').innerHTML = `
+                    <thead><tr>
+                        <th>#</th><th>${t('Part', 'القطعة')}</th><th>${t('Requester', 'الطالب')}</th><th>${t('Category', 'الفئة')}</th>
+                        <th>${t('Location', 'المكان')}</th><th>${t('Phone', 'الهاتف')}</th><th>${t('Date', 'التاريخ')}</th>
+                    </tr></thead>
+                    <tbody>${rows || '<tr><td colspan="7" class="muted">' + t('No requests', 'لا يوجد طلبات') + '</td></tr>'}</tbody>`;
+            }
+
+            async function api(path, options) {
+                const res = await fetch(API_URL + path, options);
+                if (res.status === 403) {
+                    el('adminError').style.display = 'block';
+                    el('adminError').textContent = t('This page is for the site owner only.', 'الصفحة دي للمالك بس.');
+                    throw new Error('forbidden');
+                }
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed');
+                return data;
+            }
+
+            async function loadAll() {
+                try {
+                    const overview = await api('/admin/overview');
+                    renderStats(overview);
+                    const users = await api('/admin/users' + (el('adminUserSearch').value ? '?search=' + encodeURIComponent(el('adminUserSearch').value) : ''));
+                    renderUsers(users);
+                    const listings = await api('/admin/listings');
+                    renderListings(listings);
+                    const requests = await api('/admin/requests');
+                    renderRequests(requests);
+                } catch (err) {
+                    if (err.message !== 'forbidden') {
+                        el('adminError').style.display = 'block';
+                        el('adminError').textContent = err.message;
+                    }
+                }
+            }
+
+            window.adminSetVerified = async function (userId, value) {
+                try {
+                    await api('/admin/users/' + userId + '/verified', {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ verified: value })
+                    });
+                    showToast(value ? t('User verified', 'تم توثيق المستخدم') : t('Badge removed', 'تم إزالة التوثيق'), 'success');
+                    loadAll();
+                } catch (err) { showToast(err.message, 'error'); }
+            };
+
+            window.adminSetListingStatus = async function (listingId, status) {
+                try {
+                    await api('/admin/listings/' + listingId + '/status', {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ status: status })
+                    });
+                    showToast(t('Listing updated', 'تم تحديث الإعلان'), 'success');
+                    loadAll();
+                } catch (err) { showToast(err.message, 'error'); }
+            };
+
+            function switchTab(tab) {
+                currentTab = tab;
+                document.querySelectorAll('.admin-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+                el('panelUsers').style.display = tab === 'users' ? 'block' : 'none';
+                el('panelListings').style.display = tab === 'listings' ? 'block' : 'none';
+                el('panelRequests').style.display = tab === 'requests' ? 'block' : 'none';
+            }
+
+            document.addEventListener('DOMContentLoaded', () => {
+                el('adminTitle').textContent = t('Owner panel', 'لوحة المالك');
+                el('adminSubtitle').textContent = t('Everyone on the site, every listing and request, and the site numbers.', 'كل المستخدمين وكل الإعلانات والطلبات وأرقام الموقع.');
+                el('tabUsers').textContent = t('Users', 'المستخدمين');
+                el('tabListings').textContent = t('Listings', 'الإعلانات');
+                el('tabRequests').textContent = t('Requests', 'الطلبات');
+                el('adminUserSearch').placeholder = t('Search by name, email or phone', 'ابحث بالاسم أو البريد أو الهاتف');
+
+                document.querySelectorAll('.admin-tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+                let searchTimer = null;
+                el('adminUserSearch').addEventListener('input', () => {
+                    clearTimeout(searchTimer);
+                    searchTimer = setTimeout(async () => {
+                        try {
+                            const users = await api('/admin/users' + (el('adminUserSearch').value ? '?search=' + encodeURIComponent(el('adminUserSearch').value) : ''));
+                            renderUsers(users);
+                        } catch (e) { /* handled in api */ }
+                    }, 350);
+                });
+
+                loadAll();
+                setInterval(() => { if (currentTab === 'users') loadAll(); }, 60000);
+            });
+        })();
+    </script>
+</body>
+</html>

@@ -1243,6 +1243,7 @@ function updateAuthUI() {
         // Logged In State
         authContainers.forEach(container => {
             container.innerHTML = `
+                ${currentUser && currentUser.role === 'admin' ? `<a href="admin.html" class="btn btn-outline" title="Admin"><i class="fas fa-shield-halved"></i> <span>${currentLang === 'en' ? 'Admin' : 'الإدارة'}</span></a>` : ''}
                 <a href="dashboard.html" class="btn btn-outline" title="Dashboard" data-i18n="dashboard"><i class="fas fa-user-circle"></i> <span>${translations[currentLang].dashboard || 'Dashboard'}</span></a>
                 <button class="btn btn-primary" onclick="handleLogout()" title="Logout" data-i18n="logout"><i class="fas fa-sign-out-alt"></i> <span>${currentLang === 'en' ? 'Logout' : 'خروج'}</span></button>
             `;

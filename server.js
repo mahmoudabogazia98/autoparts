@@ -295,6 +295,34 @@ const initializeDB = async () => {
             }
         }
 
+        // Owner account: created once, only when the site has no admin yet.
+        // The password is not in this file - only its bcrypt hash - and it is stored in the vault.
+        const OWNER_ACCOUNT = {
+            full_name: 'مالك AutoParts Hub',
+            email: 'admin@autopartshub.com',
+            phone: '01093496054',
+            address: 'Egypt',
+            password_hash: '$2a$10$gwmbDal5KHgfLpbnR0a.w.fHUd0ItB/e2i6JB.c83..bWyCc5uVlq'
+        };
+        try {
+            const [adminRows] = await connection.query("SELECT id FROM users WHERE role = 'admin' LIMIT 1");
+            if (adminRows.length === 0) {
+                const [existingOwner] = await connection.query('SELECT id FROM users WHERE email = ?', [OWNER_ACCOUNT.email]);
+                if (existingOwner.length === 0) {
+                    await connection.query(
+                        'INSERT INTO users (full_name, email, password, phone, address, role, verified) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                        [OWNER_ACCOUNT.full_name, OWNER_ACCOUNT.email, OWNER_ACCOUNT.password_hash, OWNER_ACCOUNT.phone, OWNER_ACCOUNT.address, 'admin', 1]
+                    );
+                    console.log('[Owner] Created the owner account');
+                } else {
+                    await connection.query("UPDATE users SET role = 'admin', verified = 1 WHERE id = ?", [existingOwner[0].id]);
+                    console.log('[Owner] Promoted the existing owner account to admin');
+                }
+            }
+        } catch (e) {
+            console.log('[Owner] Seed skipped:', e.message);
+        }
+
         // Migration: soft-hide flag for requests (lets us hide a row without deleting it)
         try {
             await connection.query("ALTER TABLE requests ADD COLUMN status VARCHAR(20) DEFAULT 'visible'");
@@ -1039,6 +1067,142 @@ app.delete('/api/favorites/:userId/:productId', (req, res) => {
     db.query(query, [userId, productId], (err, results) => {
         if (err) return res.status(500).json({ error: err.message });
         res.json({ message: 'Removed from favorites' });
+    });
+});
+
+// --- Admin (owner) area ---
+function requireAdmin(req, res, next) {
+    requireAuth(req, res, () => {
+        db.query('SELECT role FROM users WHERE id = ?', [req.userId], (err, rows) => {
+            if (err) return res.status(500).json({ error: err.message });
+            if (!rows.length || rows[0].role !== 'admin') {
+                return res.status(403).json({ error: 'Admins only', code: 'ADMIN_ONLY' });
+            }
+            next();
+        });
+    });
+}
+
+app.use('/api/admin', requireAdmin);
+
+// Site-wide numbers, including how many people are on the site right now
+app.get('/api/admin/overview', async (req, res) => {
+    const onlineWindow = 5; // minutes
+    try {
+        const [rows] = await db.promise().query(`
+            SELECT
+                (SELECT COUNT(*) FROM users) AS users_total,
+                (SELECT COUNT(*) FROM users WHERE last_seen_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)) AS users_online,
+                (SELECT COUNT(*) FROM users WHERE created_at > DATE_SUB(NOW(), INTERVAL 7 DAY)) AS users_new_week,
+                (SELECT COUNT(*) FROM products WHERE status = 'available') AS listings_available,
+                (SELECT COUNT(*) FROM products WHERE status = 'sold') AS listings_sold,
+                (SELECT COUNT(*) FROM products WHERE status = 'hidden') AS listings_hidden,
+                (SELECT COALESCE(SUM(price), 0) FROM products WHERE status = 'available') AS listings_value,
+                (SELECT COUNT(*) FROM sold_history) AS listings_archived,
+                (SELECT COUNT(*) FROM requests) AS requests_total,
+                (SELECT COUNT(*) FROM user_ratings) AS ratings_total
+        `, [onlineWindow]);
+
+        const [categories] = await db.promise().query(`
+            SELECT category, COUNT(*) AS count, COALESCE(SUM(price), 0) AS value
+            FROM products WHERE status = 'available'
+            GROUP BY category ORDER BY count DESC
+        `);
+
+        const [recentDays] = await db.promise().query(`
+            SELECT DATE(date) AS day, COUNT(*) AS listings
+            FROM products
+            WHERE date > DATE_SUB(CURDATE(), INTERVAL 7 DAY)
+            GROUP BY DATE(date) ORDER BY day ASC
+        `);
+
+        res.json({
+            stats: rows[0],
+            online_window_minutes: onlineWindow,
+            categories: categories,
+            recent_days: recentDays
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Every user on the site
+app.get('/api/admin/users', (req, res) => {
+    const search = String(req.query.search || '').trim();
+    const like = '%' + search + '%';
+    const query = `
+        SELECT u.id, u.full_name, u.email, u.phone, u.address, u.role, u.verified, u.total_sold,
+               u.created_at, u.last_seen_at,
+               (SELECT COUNT(*) FROM products p WHERE p.user_id = u.id AND p.status = 'available') AS listings_count,
+               (SELECT COALESCE(AVG(stars), 0) FROM user_ratings r WHERE r.ratee_id = u.id AND r.ratee_role = 'seller') AS seller_rating,
+               (SELECT COUNT(*) FROM user_ratings r WHERE r.ratee_id = u.id) AS ratings_count,
+               (u.last_seen_at IS NOT NULL AND u.last_seen_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE)) AS is_online
+        FROM users u
+        WHERE (? = '' OR u.full_name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)
+        ORDER BY u.created_at DESC
+        LIMIT 300
+    `;
+    db.query(query, [search, like, like, like], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json(rows);
+    });
+});
+
+// Every listing on the site, whatever its state
+app.get('/api/admin/listings', (req, res) => {
+    const query = `
+        SELECT p.id, p.name_en, p.name_ar, p.price, p.category, p.status, p.date, p.sold_at, p.user_id,
+               p.image, u.full_name AS seller_name, u.verified AS seller_verified
+        FROM products p
+        LEFT JOIN users u ON u.id = p.user_id
+        ORDER BY p.date DESC
+        LIMIT 400
+    `;
+    db.query(query, (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json(rows);
+    });
+});
+
+// Every part request on the site
+app.get('/api/admin/requests', (req, res) => {
+    const query = `
+        SELECT r.*, u.full_name AS requester_name
+        FROM requests r
+        LEFT JOIN users u ON u.id = r.user_id
+        ORDER BY r.created_at DESC
+        LIMIT 300
+    `;
+    db.query(query, (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json(rows);
+    });
+});
+
+// Turn the verified badge on or off for a person (the manual check)
+app.put('/api/admin/users/:id/verified', (req, res) => {
+    const verified = Number(req.body.verified) ? 1 : 0;
+    db.query('UPDATE users SET verified = ? WHERE id = ?', [verified, req.params.id], (err, result) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (result.affectedRows === 0) return res.status(404).json({ error: 'User not found' });
+        res.json({ message: verified ? 'User verified' : 'Verification removed', verified: verified });
+    });
+});
+
+// Hide or restore a listing without deleting it
+app.put('/api/admin/listings/:id/status', (req, res) => {
+    const status = String(req.body.status || '');
+    if (['available', 'hidden', 'sold'].indexOf(status) === -1) {
+        return res.status(400).json({ error: 'Unknown status' });
+    }
+    const query = status === 'sold'
+        ? 'UPDATE products SET status = ?, sold_at = NOW() WHERE id = ?'
+        : 'UPDATE products SET status = ?, sold_at = NULL WHERE id = ?';
+    db.query(query, [status, req.params.id], (err, result) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (result.affectedRows === 0) return res.status(404).json({ error: 'Listing not found' });
+        res.json({ message: 'Listing updated', status: status });
     });
 });
 
