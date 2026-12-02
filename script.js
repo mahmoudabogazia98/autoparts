@@ -589,6 +589,7 @@ const LINE_ICONS = {
   'fa-flag':'<path d=\'M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z\' /> <line x1=\'4\' x2=\'4\' y1=\'22\' y2=\'15\' />',
   'fa-box':'<path d=\'M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\' /> <path d=\'M12 22V12\' /> <path d=\'m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7\' /> <path d=\'m7.5 4.27 9 5.15\' />',
   'fa-bell':'<path d=\'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9\' /> <path d=\'M10.3 21a1.94 1.94 0 0 0 3.4 0\' />',
+  'fa-inbox':'<polyline points=\'22 12 16 12 14 15 10 15 8 12 2 12\' /> <path d=\'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\' />',
   'fa-users':'<path d=\'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\' /> <circle cx=\'9\' cy=\'7\' r=\'4\' /> <path d=\'M22 21v-2a4 4 0 0 0-3-3.87\' /> <path d=\'M16 3.13a4 4 0 0 1 0 7.75\' />',
   'fa-user-circle':'<circle cx=\'12\' cy=\'12\' r=\'10\' /> <circle cx=\'12\' cy=\'10\' r=\'3\' /> <path d=\'M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662\' />',
   'fa-tools':'<path d=\'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\' />',
@@ -1275,7 +1276,7 @@ let notifPollTimer = null;
 let notifPanelOpen = false;
 
 function notifIcon(type) {
-    if (type === 'message') return 'fa-comment-dots';
+    if (type === 'message') return 'fa-inbox';
     if (type === 'listing') return 'fa-box-open';
     if (type.indexOf('deal_') === 0) return 'fa-handshake';
     if (type.indexOf('verify_') === 0) return 'fa-circle-check';
@@ -1578,14 +1579,17 @@ function fixGlobalDOM() {
             /* Toast Styles */
             .toast-container {
                 position: fixed;
-                top: 20px;
+                top: auto;
+                bottom: calc(24px + env(safe-area-inset-bottom, 0px));
                 left: 50%;
                 transform: translateX(-50%);
                 z-index: 10000;
                 display: flex;
-                flex-direction: column;
+                flex-direction: column-reverse;
+                align-items: center;
                 gap: 10px;
                 pointer-events: none;
+                max-width: calc(100vw - 24px);
             }
             .toast {
                 background: var(--card-bg);
@@ -1599,7 +1603,7 @@ function fixGlobalDOM() {
                 min-width: 300px;
                 max-width: 90vw;
                 opacity: 0;
-                transform: translateY(-20px);
+                transform: translateY(20px);
                 transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
                 border-left: 4px solid var(--primary-color);
                 pointer-events: auto;
@@ -2102,8 +2106,8 @@ function injectMessagesNav() {
     link.id = 'navMessagesLink';
     link.className = 'btn-icon nav-messages';
     link.title = currentLang === 'en' ? 'Messages' : 'الرسائل';
-    // Inline SVG (speech bubble with dots) so the icon never depends on the icon font loading
-    link.innerHTML = '<svg class="nav-chat-svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 5.92 2 10.75c0 2.55 1.27 4.84 3.3 6.44-.14 1.2-.64 2.5-1.6 3.6a.6.6 0 0 0 .55.98c2.1-.3 3.76-1.1 4.9-1.9.9.2 1.84.3 2.85.3 5.52 0 10-3.92 10-8.75S17.52 2 12 2zM7.5 11.9a1.15 1.15 0 1 1 0-2.3 1.15 1.15 0 0 1 0 2.3zm4.5 0a1.15 1.15 0 1 1 0-2.3 1.15 1.15 0 0 1 0 2.3zm4.5 0a1.15 1.15 0 1 1 0-2.3 1.15 1.15 0 0 1 0 2.3z"/></svg><span class="badge" id="navMessagesBadge" style="display:none;">0</span>';
+    // Inline SVG (an inbox tray) so the icon never depends on the icon font loading
+    link.innerHTML = '<svg class="nav-chat-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg><span class="badge" id="navMessagesBadge" style="display:none;">0</span>';
     const favoritesBtn = document.getElementById('openFavoritesModal');
     if (favoritesBtn && favoritesBtn.parentElement === tools) {
         tools.insertBefore(link, favoritesBtn);

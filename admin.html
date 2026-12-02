@@ -355,7 +355,7 @@
                 const body = rows.map(v => {
                     const pending = v.status === 'pending';
                     return `<tr>
-                        <td>${v.id}</td>
+                        <td><bdi>#${v.id}</bdi></td>
                         <td>${v.user_name || ('#' + v.user_id)}<br><span class="muted">${v.user_email || ''}</span></td>
                         <td>${v.shop_name || '-'}<br><span class="muted">${v.location || ''}</span>${v.id_number ? '<br><span class="muted">' + t('ID no.', 'رقم البطاقة') + ': ' + num(v.id_number) + '</span>' : ''}${v.id_name ? '<br><span class="muted">' + t('Name on card', 'الاسم في البطاقة') + ': ' + v.id_name + '</span>' : ''}</td>
                         <td>${v.shop_phone || '-'}</td>
@@ -448,7 +448,7 @@
                     : st === 'hidden' ? t('Hidden', 'مخفي')
                     : st;
                 const listings = (d.listings || []).map(p =>
-                    `<li>#${p.id} ${p.name_ar || p.name_en || ''} - ${formatPrice(p.price)} - ${listingStatus(p.status)}</li>`).join('');
+                    `<li><bdi>#${p.id}</bdi> ${p.name_ar || p.name_en || ''} - ${formatPrice(p.price)} - ${listingStatus(p.status)}</li>`).join('');
                 const received = (d.ratings_received || []).map(r =>
                     `<li>${'★'.repeat(Number(r.stars) || 0)} ${r.comment || ''} <span class="muted">(${r.ratee_role} from ${r.from_name || '-'})</span></li>`).join('');
                 const given = (d.ratings_given || []).map(r =>

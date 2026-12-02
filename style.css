@@ -5467,3 +5467,47 @@ a.seller-info:hover .seller-avatar {
     .admin-user-grid { grid-template-columns: 1fr !important; gap: 14px !important; }
     #userDetailModal .modal-content { max-height: 92vh; }
 }
+
+/* --- Readability pass: clearer field labels, roomier rows, calmer spacing --- */
+.form-group { margin-bottom: 24px; }
+.form-group label { font-size: 0.95rem; font-weight: 700; letter-spacing: 0; margin-bottom: 10px; color: var(--text-color); }
+.form-group input, .form-group select, .form-group textarea { font-size: 1rem; }
+.form-group input::placeholder, .form-group textarea::placeholder { font-size: 0.92rem; }
+.admin-table { font-size: 0.92rem; }
+.admin-table th, .admin-table td { padding: 14px 12px; }
+#usersTable td { padding: 14px 10px; }
+#usersTable th { font-size: 0.85rem; letter-spacing: 0.2px; }
+.admin-verif-card { padding: 16px 18px; }
+.admin-verif-card ul { font-size: 0.94rem; line-height: 1.9; }
+.admin-verif-card li { margin-bottom: 6px; }
+.admin-user-grid h3 { font-size: 1.02rem; margin-bottom: 10px; }
+#userDetailBody ul { line-height: 1.95; }
+#userDetailBody li { margin-bottom: 4px; }
+.file-drop { padding: 24px 20px; gap: 8px; }
+.file-drop-title { font-size: 0.98rem; font-weight: 700; }
+.file-drop-hint { font-size: 0.82rem; opacity: 0.8; }
+
+/* Anchored fields must not slide under the fixed header */
+.form-group, .form-actions, .file-drop { scroll-margin-top: 96px; }
+
+/* --- Phone header: the brand keeps its space, controls never draw over it --- */
+@media (max-width: 480px) {
+    .navbar-grid { gap: 6px !important; }
+    .nav-brand { flex: 1 1 auto !important; min-width: 0 !important; margin: 0 !important; overflow: hidden; }
+    .nav-brand a { max-width: 100% !important; font-size: 0.8rem !important; }
+    .nav-actions { flex: 0 0 auto !important; gap: 3px !important; margin-left: 0 !important; overflow: visible; }
+    .header-tools { gap: 3px !important; }
+    .header-tools .btn-icon, .header-tools .btn-text, .badge-container.btn-icon {
+        min-width: 27px !important; width: 27px !important; height: 27px !important; padding: 0 !important;
+    }
+    .header-tools .btn-icon svg { width: 17px !important; height: 17px !important; }
+    .header-tools .btn-icon .icon { font-size: 17px !important; }
+    .auth-buttons { gap: 3px !important; }
+    .auth-buttons .btn {
+        min-width: 0 !important; width: 27px !important; height: 27px !important;
+        padding: 0 !important; display: inline-flex !important; align-items: center; justify-content: center;
+    }
+    .auth-buttons .btn span { display: none !important; }
+    .auth-buttons .btn svg { width: 15px !important; height: 15px !important; }
+    .header-tools .badge { font-size: 0.6rem; padding: 0 4px; min-width: 14px; }
+}
