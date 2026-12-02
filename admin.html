@@ -59,6 +59,7 @@
                 <button class="admin-tab active" data-tab="users" id="tabUsers"></button>
                 <button class="admin-tab" data-tab="listings" id="tabListings"></button>
                 <button class="admin-tab" data-tab="requests" id="tabRequests"></button>
+                <button class="admin-tab" data-tab="activity" id="tabActivity"></button>
             </div>
 
             <div class="admin-tab-panel" id="panelUsers">
@@ -72,6 +73,11 @@
 
             <div class="admin-tab-panel" id="panelRequests" style="display:none;">
                 <div class="admin-table-wrap"><table class="admin-table" id="requestsTable"></table></div>
+            </div>
+
+            <div class="admin-tab-panel" id="panelActivity" style="display:none;">
+                <p class="muted" id="activityHint"></p>
+                <div class="admin-table-wrap"><table class="admin-table" id="activityTable"></table></div>
             </div>
         </section>
     </main>
@@ -137,6 +143,12 @@
     <script>
         // --- Owner / admin panel: every user, listing and request, site stats and who is online ---
         (function () {
+            if (!document.getElementById('adminExtraStyle')) {
+                const style = document.createElement('style');
+                style.id = 'adminExtraStyle';
+                style.textContent = '.suspended-role{background:#fee2e2;color:#b91c1c;border-color:#fecaca;}';
+                document.head.appendChild(style);
+            }
             const t = (en, ar) => (currentLang === 'en' ? en : ar);
             const el = (id) => document.getElementById(id);
             let loadedUsers = [];
@@ -185,6 +197,9 @@
                 const rows = users.map(u => {
                     const online = Number(u.is_online) === 1;
                     const verified = Number(u.verified) === 1;
+                    const suspended = Number(u.is_suspended) === 1;
+                    const isAdmin = u.role === 'admin';
+                    const isOwner = String(u.email || '').toLowerCase() === 'admin@autopartshub.com';
                     const rating = Number(u.ratings_count) > 0 ? Number(u.seller_rating).toFixed(1) + ' (' + u.ratings_count + ')' : '-';
                     return `<tr>
                         <td>${u.id}</td>
@@ -193,7 +208,8 @@
                                 <span class="online-dot ${online ? 'online' : ''}"></span>
                                 <a href="profile.html?user=${u.id}" target="_blank" rel="noopener">${u.full_name || '-'}</a>
                                 ${verified ? '<span class="verified-badge"><i class="fas fa-circle-check"></i></span>' : ''}
-                                ${u.role === 'admin' ? '<span class="admin-role">' + t('Owner', 'المالك') + '</span>' : ''}
+                                ${isAdmin ? '<span class="admin-role">' + t('Admin', 'أدمن') + '</span>' : ''}
+                                ${suspended ? '<span class="admin-role suspended-role">' + t('Suspended', 'موقوف') + '</span>' : ''}
                             </div>
                         </td>
                         <td>${u.email || '-'}</td>
@@ -206,7 +222,9 @@
                             <button class="btn btn-sm ${verified ? 'btn-outline' : 'btn-primary'}" onclick="adminSetVerified(${u.id}, ${verified ? 0 : 1})">
                                 ${verified ? t('Remove badge', 'إزالة التوثيق') : t('Verify', 'توثيق')}
                             </button>
-                            ${u.role === 'admin' ? '' : `<button class="btn btn-sm btn-danger" onclick="adminDeleteUser(${u.id}, '${(u.full_name || '').replace(/'/g, '')}')">${t('Delete', 'حذف')}</button>`}
+                            ${isAdmin ? '' : `<button class="btn btn-sm ${suspended ? 'btn-primary' : 'btn-outline'}" onclick="adminSetSuspended(${u.id}, ${suspended ? 0 : 1}, '${(u.full_name || '').replace(/'/g, '')}')">${suspended ? t('Reinstate', 'رجّعه') : t('Suspend', 'إيقاف')}</button>`}
+                            ${isOwner ? '' : `<button class="btn btn-sm btn-outline" onclick="adminSetRole(${u.id}, '${isAdmin ? 'user' : 'admin'}', '${(u.full_name || '').replace(/'/g, '')}')">${isAdmin ? t('Remove admin', 'إلغاء الأدمن') : t('Make admin', 'خلّيه أدمن')}</button>`}
+                            ${isAdmin ? '' : `<button class="btn btn-sm btn-danger" onclick="adminDeleteUser(${u.id}, '${(u.full_name || '').replace(/'/g, '')}')">${t('Delete', 'حذف')}</button>`}
                         </td>
                     </tr>`;
                 }).join('');
@@ -235,6 +253,7 @@
                             <button class="btn btn-sm ${hidden ? 'btn-primary' : 'btn-outline'}" onclick="adminSetListingStatus(${p.id}, '${hidden ? 'available' : 'hidden'}')">
                                 ${hidden ? t('Show', 'إظهار') : t('Hide', 'إخفاء')}
                             </button>
+                            <button class="btn btn-sm btn-danger" onclick="adminDeleteListing(${p.id})">${t('Delete', 'حذف')}</button>
                         </td>
                     </tr>`;
                 }).join('');
@@ -255,13 +274,48 @@
                     <td>${r.location || '-'}</td>
                     <td>${r.phone || '-'}</td>
                     <td>${fmtDate(r.created_at)}</td>
+                    <td><button class="btn btn-sm btn-danger" onclick="adminDeleteRequest(${r.id})">${t('Delete', 'حذف')}</button></td>
                 </tr>`).join('');
                 el('requestsTable').innerHTML = `
                     <thead><tr>
                         <th>#</th><th>${t('Part', 'القطعة')}</th><th>${t('Requester', 'الطالب')}</th><th>${t('Category', 'الفئة')}</th>
-                        <th>${t('Location', 'المكان')}</th><th>${t('Phone', 'الهاتف')}</th><th>${t('Date', 'التاريخ')}</th>
+                        <th>${t('Location', 'المكان')}</th><th>${t('Phone', 'الهاتف')}</th><th>${t('Date', 'التاريخ')}</th><th>${t('Action', 'إجراء')}</th>
                     </tr></thead>
-                    <tbody>${rows || '<tr><td colspan="7" class="muted">' + t('No requests', 'لا يوجد طلبات') + '</td></tr>'}</tbody>`;
+                    <tbody>${rows || '<tr><td colspan="8" class="muted">' + t('No requests', 'لا يوجد طلبات') + '</td></tr>'}</tbody>`;
+            }
+
+            const AUDIT_LABELS = {
+                'user.verify': ['Verified a user', 'وثّق مستخدم'],
+                'user.unverify': ['Removed a badge', 'شال التوثيق'],
+                'user.suspend': ['Suspended a user', 'أوقف مستخدم'],
+                'user.reinstate': ['Reinstated a user', 'رجّع مستخدم'],
+                'user.make_admin': ['Made a user admin', 'خلّى مستخدم أدمن'],
+                'user.remove_admin': ['Removed admin from a user', 'شال الأدمن'],
+                'user.delete': ['Deleted a user', 'حذف مستخدم'],
+                'listing.delete': ['Deleted a listing', 'حذف إعلان'],
+                'listing.status.available': ['Showed a listing', 'أظهر إعلان'],
+                'listing.status.hidden': ['Hid a listing', 'أخفى إعلان'],
+                'listing.status.sold': ['Marked a listing sold', 'علّم إعلان كمتباع'],
+                'request.delete': ['Deleted a request', 'حذف طلب']
+            };
+
+            function renderActivity(entries) {
+                const rows = entries.map(a => {
+                    const label = AUDIT_LABELS[a.action] || [a.action, a.action];
+                    return `<tr>
+                        <td>${fmtDateTime(a.created_at)}</td>
+                        <td>${a.admin_name || ('#' + a.admin_id)}</td>
+                        <td>${t(label[0], label[1])}</td>
+                        <td>${a.target_type ? a.target_type + ' #' + (a.target_id || '') : '-'}</td>
+                        <td>${a.details || '-'}</td>
+                    </tr>`;
+                }).join('');
+                el('activityTable').innerHTML = `
+                    <thead><tr>
+                        <th>${t('When', 'الوقت')}</th><th>${t('Who', 'مين')}</th><th>${t('What', 'عمل إيه')}</th>
+                        <th>${t('Target', 'الهدف')}</th><th>${t('Details', 'تفاصيل')}</th>
+                    </tr></thead>
+                    <tbody>${rows || '<tr><td colspan="5" class="muted">' + t('Nothing yet', 'لسه مفيش حاجة') + '</td></tr>'}</tbody>`;
             }
 
             async function api(path, options) {
@@ -286,6 +340,8 @@
                     renderListings(listings);
                     const requests = await api('/admin/requests');
                     renderRequests(requests);
+                    const activity = await api('/admin/audit');
+                    renderActivity(activity);
                 } catch (err) {
                     if (err.message !== 'forbidden') {
                         el('adminError').style.display = 'block';
@@ -317,6 +373,63 @@
                 } catch (err) { showToast(err.message, 'error'); }
             };
 
+            window.adminSetSuspended = async function (userId, suspended, name) {
+                const label = name || ('#' + userId);
+                const question = suspended
+                    ? t('Suspend ' + label + '? They will not be able to log in or post until you reinstate them.',
+                        'توقف ' + label + '؟ مش هيعرف يدخل أو ينشر لحد ما ترجّعه.')
+                    : t('Reinstate ' + label + '? They get full access again.',
+                        'ترجّع ' + label + '؟ هيرجع له كل الصلاحيات.');
+                if (!confirm(question)) return;
+                try {
+                    await api('/admin/users/' + userId + '/suspended', {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ suspended: suspended })
+                    });
+                    showToast(suspended ? t('User suspended', 'تم إيقاف المستخدم') : t('User reinstated', 'تم إرجاع المستخدم'), 'success');
+                    loadAll();
+                } catch (err) { showToast(err.message, 'error'); }
+            };
+
+            window.adminSetRole = async function (userId, role, name) {
+                const label = name || ('#' + userId);
+                const question = role === 'admin'
+                    ? t('Make ' + label + ' an admin? They get full control of this panel.',
+                        'تخلّي ' + label + ' أدمن؟ هيبقى له تحكم كامل في اللوحة.')
+                    : t('Remove admin from ' + label + '?', 'تشيل الأدمن من ' + label + '؟');
+                if (!confirm(question)) return;
+                try {
+                    await api('/admin/users/' + userId + '/role', {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ role: role })
+                    });
+                    showToast(role === 'admin' ? t('Now an admin', 'بقى أدمن') : t('Admin removed', 'تم إلغاء الأدمن'), 'success');
+                    loadAll();
+                } catch (err) { showToast(err.message, 'error'); }
+            };
+
+            window.adminDeleteListing = async function (listingId) {
+                if (!confirm(t('Delete listing #' + listingId + ' for good? This cannot be undone. Hide it instead if you only want it off the site.',
+                               'تحذف الإعلان #' + listingId + ' نهائي؟ لا يمكن التراجع. استخدم الإخفاء لو عايزه يختفي بس.'))) return;
+                try {
+                    await api('/admin/listings/' + listingId, { method: 'DELETE' });
+                    showToast(t('Listing deleted', 'تم حذف الإعلان'), 'success');
+                    loadAll();
+                } catch (err) { showToast(err.message, 'error'); }
+            };
+
+            window.adminDeleteRequest = async function (requestId) {
+                if (!confirm(t('Delete request #' + requestId + ' for good? This cannot be undone.',
+                               'تحذف الطلب #' + requestId + ' نهائي؟ لا يمكن التراجع.'))) return;
+                try {
+                    await api('/admin/requests/' + requestId, { method: 'DELETE' });
+                    showToast(t('Request deleted', 'تم حذف الطلب'), 'success');
+                    loadAll();
+                } catch (err) { showToast(err.message, 'error'); }
+            };
+
             window.adminSetListingStatus = async function (listingId, status) {
                 try {
                     await api('/admin/listings/' + listingId + '/status', {
@@ -335,6 +448,7 @@
                 el('panelUsers').style.display = tab === 'users' ? 'block' : 'none';
                 el('panelListings').style.display = tab === 'listings' ? 'block' : 'none';
                 el('panelRequests').style.display = tab === 'requests' ? 'block' : 'none';
+                el('panelActivity').style.display = tab === 'activity' ? 'block' : 'none';
             }
 
             document.addEventListener('DOMContentLoaded', () => {
@@ -343,6 +457,8 @@
                 el('tabUsers').textContent = t('Users', 'المستخدمين');
                 el('tabListings').textContent = t('Listings', 'الإعلانات');
                 el('tabRequests').textContent = t('Requests', 'الطلبات');
+                el('tabActivity').textContent = t('Activity', 'السجل');
+                el('activityHint').textContent = t('Every action taken in this panel, newest first.', 'كل حاجة اتعملت في اللوحة، الأحدث الأول.');
                 el('adminUserSearch').placeholder = t('Search by name, email or phone', 'ابحث بالاسم أو البريد أو الهاتف');
 
                 document.querySelectorAll('.admin-tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));

@@ -298,7 +298,8 @@ const initializeDB = async () => {
         const columnMigrations = [
             ["ALTER TABLE users ADD COLUMN role VARCHAR(20) DEFAULT 'user'", 'users.role'],
             ["ALTER TABLE users ADD COLUMN last_seen_at DATETIME DEFAULT NULL", 'users.last_seen_at'],
-            ["ALTER TABLE users ADD COLUMN verified TINYINT(1) DEFAULT 0", 'users.verified']
+            ["ALTER TABLE users ADD COLUMN verified TINYINT(1) DEFAULT 0", 'users.verified'],
+            ["ALTER TABLE users ADD COLUMN is_suspended TINYINT(1) DEFAULT 0", 'users.is_suspended']
         ];
         for (const [sql, label] of columnMigrations) {
             try {
@@ -310,6 +311,20 @@ const initializeDB = async () => {
                 }
             }
         }
+
+        // Every admin action, who did it and when
+        await connection.query(`
+            CREATE TABLE IF NOT EXISTS admin_audit_log (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                admin_id INT,
+                action VARCHAR(64) NOT NULL,
+                target_type VARCHAR(32),
+                target_id INT,
+                details VARCHAR(255),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_admin_audit_created (created_at)
+            )
+        `);
 
         // Owner account: created once, only when the site has no admin yet.
         // The password is not in this file - only its bcrypt hash - and it is stored in the vault.
@@ -480,6 +495,9 @@ const registerRateLimiter = (req, res, next) => {
 };
 
 // --- Session handling (signed cookie, no extra dependencies) ---
+// The account that must always stay an admin
+const OWNER_EMAIL = 'admin@autopartshub.com';
+
 const SESSION_COOKIE = 'aph_session';
 const SESSION_SECRET = process.env.SESSION_SECRET || 'autoparts-hub-dev-session-secret';
 const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
@@ -555,8 +573,23 @@ function sessionUserId(req) {
 function requireAuth(req, res, next) {
     const uid = sessionUserId(req);
     if (!uid) return res.status(401).json({ error: 'Please log in', code: 'AUTH_REQUIRED' });
-    req.userId = uid;
-    next();
+    db.query('SELECT id, is_suspended FROM users WHERE id = ?', [uid], (err, rows) => {
+        if (err) return res.status(500).json({ error: 'Database error' });
+        if (rows.length === 0) {
+            clearSessionCookie(req, res);
+            return res.status(401).json({ error: 'Please log in', code: 'AUTH_REQUIRED' });
+        }
+        if (Number(rows[0].is_suspended) === 1) {
+            return res.status(403).json({
+                error: 'This account is suspended',
+                code: 'ACCOUNT_SUSPENDED',
+                message_ar: 'الحساب ده موقوف. كلّم إدارة الموقع.',
+                message_en: 'This account is suspended. Contact the site owner.'
+            });
+        }
+        req.userId = uid;
+        next();
+    });
 }
 
 // Any write under these paths needs a valid session, and the user id always comes from the session.
@@ -688,6 +721,16 @@ app.post('/api/login', authRateLimiter, (req, res) => {
                 return res.status(401).json({ error: 'Invalid email or password' });
             }
             
+            if (Number(user.is_suspended) === 1) {
+                console.log(`[LOGIN BLOCKED] Suspended account: ${email}`);
+                return res.status(403).json({
+                    error: 'This account is suspended',
+                    code: 'ACCOUNT_SUSPENDED',
+                    message_ar: 'الحساب ده موقوف. كلّم إدارة الموقع.',
+                    message_en: 'This account is suspended. Contact the site owner.'
+                });
+            }
+
             console.log(`[LOGIN SUCCESS] User: ${email}, ID: ${user.id}`);
             if (req.attemptKey) clearAttempts(req.attemptKey);
             setSessionCookie(req, res, user.id);
@@ -1285,6 +1328,34 @@ function requireAdmin(req, res, next) {
 
 app.use('/api/admin', requireAdmin);
 
+// Record an admin action so the panel can show who did what and when
+function auditLog(req, action, targetType, targetId, details, done) {
+    db.query(
+        'INSERT INTO admin_audit_log (admin_id, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?)',
+        [req.userId, action, targetType || null, targetId || null, details ? String(details).slice(0, 255) : null],
+        (err) => {
+            if (err) console.log('[Audit] could not record ' + action + ':', err.message);
+            if (done) done();
+        }
+    );
+}
+
+// Everything done in this panel, newest first
+app.get('/api/admin/audit', (req, res) => {
+    const query = `
+        SELECT a.id, a.action, a.target_type, a.target_id, a.details, a.created_at,
+               u.full_name AS admin_name, u.email AS admin_email
+        FROM admin_audit_log a
+        LEFT JOIN users u ON u.id = a.admin_id
+        ORDER BY a.id DESC
+        LIMIT 200
+    `;
+    db.query(query, (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json(rows);
+    });
+});
+
 // Site-wide numbers, including how many people are on the site right now
 app.get('/api/admin/overview', async (req, res) => {
     const onlineWindow = 5; // minutes
@@ -1292,6 +1363,7 @@ app.get('/api/admin/overview', async (req, res) => {
         const [rows] = await db.promise().query(`
             SELECT
                 (SELECT COUNT(*) FROM users) AS users_total,
+                (SELECT COUNT(*) FROM users WHERE is_suspended = 1) AS users_suspended,
                 (SELECT COUNT(*) FROM users WHERE last_seen_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)) AS users_online,
                 (SELECT COUNT(*) FROM users WHERE created_at > DATE_SUB(NOW(), INTERVAL 7 DAY)) AS users_new_week,
                 (SELECT COUNT(*) FROM products WHERE status = 'available') AS listings_available,
@@ -1332,7 +1404,7 @@ app.get('/api/admin/users', (req, res) => {
     const search = String(req.query.search || '').trim();
     const like = '%' + search + '%';
     const query = `
-        SELECT u.id, u.full_name, u.email, u.phone, u.address, u.role, u.verified, u.total_sold,
+        SELECT u.id, u.full_name, u.email, u.phone, u.address, u.role, u.verified, u.is_suspended, u.total_sold,
                u.created_at, u.last_seen_at,
                (SELECT COUNT(*) FROM products p WHERE p.user_id = u.id AND p.status = 'available') AS listings_count,
                (SELECT COALESCE(AVG(stars), 0) FROM user_ratings r WHERE r.ratee_id = u.id AND r.ratee_role = 'seller') AS seller_rating,
@@ -1386,7 +1458,9 @@ app.put('/api/admin/users/:id/verified', (req, res) => {
     db.query('UPDATE users SET verified = ? WHERE id = ?', [verified, req.params.id], (err, result) => {
         if (err) return res.status(500).json({ error: err.message });
         if (result.affectedRows === 0) return res.status(404).json({ error: 'User not found' });
-        res.json({ message: verified ? 'User verified' : 'Verification removed', verified: verified });
+        auditLog(req, verified ? 'user.verify' : 'user.unverify', 'user', Number(req.params.id), null, () => {
+            res.json({ message: verified ? 'User verified' : 'Verification removed', verified: verified });
+        });
     });
 });
 
@@ -1397,7 +1471,7 @@ app.delete('/api/admin/users/:id', (req, res) => {
     if (targetId === Number(req.userId)) {
         return res.status(400).json({ error: 'You cannot delete your own account' });
     }
-    db.query('SELECT id, role FROM users WHERE id = ?', [targetId], (err, rows) => {
+    db.query('SELECT id, role, full_name FROM users WHERE id = ?', [targetId], (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
         if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
         if (rows[0].role === 'admin') {
@@ -1406,7 +1480,104 @@ app.delete('/api/admin/users/:id', (req, res) => {
         db.query('DELETE FROM sold_history WHERE user_id = ?', [targetId], () => {
             db.query('DELETE FROM users WHERE id = ?', [targetId], (deleteErr, result) => {
                 if (deleteErr) return res.status(500).json({ error: deleteErr.message });
-                res.json({ message: 'User deleted', deleted: result.affectedRows });
+                auditLog(req, 'user.delete', 'user', targetId, rows[0].full_name, () => {
+                    res.json({ message: 'User deleted', deleted: result.affectedRows });
+                });
+            });
+        });
+    });
+});
+
+// Suspend (reversible) or reinstate an account: a suspended user cannot log in or use the site
+app.put('/api/admin/users/:id/suspended', (req, res) => {
+    const targetId = Number(req.params.id);
+    const suspended = Number(req.body.suspended) ? 1 : 0;
+    if (!targetId) return res.status(400).json({ error: 'Invalid user id' });
+    if (targetId === Number(req.userId)) {
+        return res.status(400).json({ error: 'You cannot suspend your own account' });
+    }
+    db.query('SELECT id, full_name, role FROM users WHERE id = ?', [targetId], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
+        if (rows[0].role === 'admin') {
+            return res.status(400).json({ error: 'Admin accounts cannot be suspended' });
+        }
+        db.query('UPDATE users SET is_suspended = ? WHERE id = ?', [suspended, targetId], (updateErr) => {
+            if (updateErr) return res.status(500).json({ error: updateErr.message });
+            auditLog(req, suspended ? 'user.suspend' : 'user.reinstate', 'user', targetId, rows[0].full_name, () => {
+                res.json({ message: suspended ? 'User suspended' : 'User reinstated', suspended: suspended });
+            });
+        });
+    });
+});
+
+// Give or take away the admin role, but never leave the site without an admin or change the owner
+app.put('/api/admin/users/:id/role', (req, res) => {
+    const targetId = Number(req.params.id);
+    const role = req.body.role === 'admin' ? 'admin' : (req.body.role === 'user' ? 'user' : null);
+    if (!targetId || !role) return res.status(400).json({ error: 'Invalid role' });
+    if (targetId === Number(req.userId)) {
+        return res.status(400).json({ error: 'You cannot change your own role' });
+    }
+    db.query('SELECT id, full_name, role, email FROM users WHERE id = ?', [targetId], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
+        const target = rows[0];
+        if (String(target.email || '').toLowerCase() === OWNER_EMAIL) {
+            return res.status(400).json({ error: 'The owner account always keeps the admin role' });
+        }
+        if (target.role === role) return res.json({ message: 'Role unchanged', role: role });
+
+        const applyRole = () => {
+            db.query('UPDATE users SET role = ? WHERE id = ?', [role, targetId], (updateErr) => {
+                if (updateErr) return res.status(500).json({ error: updateErr.message });
+                auditLog(req, role === 'admin' ? 'user.make_admin' : 'user.remove_admin', 'user', targetId, target.full_name, () => {
+                    res.json({ message: role === 'admin' ? 'Now an admin' : 'Admin role removed', role: role });
+                });
+            });
+        };
+
+        if (role === 'user') {
+            db.query("SELECT COUNT(*) AS total FROM users WHERE role = 'admin'", (countErr, countRows) => {
+                if (countErr) return res.status(500).json({ error: countErr.message });
+                if (Number(countRows[0].total) <= 1) {
+                    return res.status(400).json({ error: 'There must always be at least one admin' });
+                }
+                applyRole();
+            });
+        } else {
+            applyRole();
+        }
+    });
+});
+
+// Delete any listing, whoever owns it
+app.delete('/api/admin/listings/:id', (req, res) => {
+    const listingId = Number(req.params.id);
+    if (!listingId) return res.status(400).json({ error: 'Invalid listing id' });
+    db.query('SELECT id, name_ar, name_en FROM products WHERE id = ?', [listingId], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (rows.length === 0) return res.status(404).json({ error: 'Listing not found' });
+        db.query('DELETE FROM products WHERE id = ?', [listingId], (deleteErr) => {
+            if (deleteErr) return res.status(500).json({ error: deleteErr.message });
+            auditLog(req, 'listing.delete', 'listing', listingId, rows[0].name_ar || rows[0].name_en, () => {
+                res.json({ message: 'Listing deleted' });
+            });
+        });
+    });
+});
+
+// Delete any part request
+app.delete('/api/admin/requests/:id', (req, res) => {
+    const requestId = Number(req.params.id);
+    if (!requestId) return res.status(400).json({ error: 'Invalid request id' });
+    db.query('SELECT id, part_name FROM requests WHERE id = ?', [requestId], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (rows.length === 0) return res.status(404).json({ error: 'Request not found' });
+        db.query('DELETE FROM requests WHERE id = ?', [requestId], (deleteErr) => {
+            if (deleteErr) return res.status(500).json({ error: deleteErr.message });
+            auditLog(req, 'request.delete', 'request', requestId, rows[0].part_name, () => {
+                res.json({ message: 'Request deleted' });
             });
         });
     });
@@ -1424,7 +1595,9 @@ app.put('/api/admin/listings/:id/status', (req, res) => {
     db.query(query, [status, req.params.id], (err, result) => {
         if (err) return res.status(500).json({ error: err.message });
         if (result.affectedRows === 0) return res.status(404).json({ error: 'Listing not found' });
-        res.json({ message: 'Listing updated', status: status });
+        auditLog(req, 'listing.status.' + status, 'listing', Number(req.params.id), null, () => {
+            res.json({ message: 'Listing updated', status: status });
+        });
     });
 });
 
