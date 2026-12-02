@@ -834,14 +834,42 @@ app.use(['/api/products', '/api/requests', '/api/favorites', '/api/users', '/api
 
 // --- Auth Endpoints ---
 
+// The navbar and the dashboard both read this row on every page load, and it only
+// changes when the user edits their profile. A few seconds of reuse per instance
+// keeps repeat page loads off the database without ever serving a stale avatar.
+const USER_ME_TTL_MS = 10000;
+const userMeCache = new Map();
+
+function readUserMeCache(id) {
+    const key = String(id);
+    const hit = userMeCache.get(key);
+    if (!hit) return null;
+    if (Date.now() - hit.at > USER_ME_TTL_MS) { userMeCache.delete(key); return null; }
+    return hit.value;
+}
+
+function writeUserMeCache(id, value) {
+    if (userMeCache.size > 500) userMeCache.clear();
+    userMeCache.set(String(id), { at: Date.now(), value });
+}
+
+function forgetUserMeCache(id) {
+    userMeCache.delete(String(id));
+}
+
 app.get('/api/users/me/:id', async (req, res) => {
     const userId = req.params.id;
     // Get local date in YYYY-MM-DD format (timezone-agnostic for the server)
     const today = new Date().toLocaleDateString('en-CA'); 
     
     try {
+        const cached = readUserMeCache(userId);
+        if (cached) return res.json(cached);
+
+        // profile_image is a base64 photo of up to ~300 KB and the avatar has it from
+        // login already, so this sync never carries it.
         const [rows] = await db.promise().query(
-            'SELECT id, full_name, email, profile_image, bio, phone, address, account_type, total_sold, upload_count_today, last_upload_date FROM users WHERE id = ?',
+            'SELECT id, full_name, email, bio, phone, address, account_type, total_sold, upload_count_today, last_upload_date FROM users WHERE id = ?',
             [userId]
         );
         
@@ -864,6 +892,7 @@ app.get('/api/users/me/:id', async (req, res) => {
             await db.promise().query('UPDATE users SET upload_count_today = 0, last_upload_date = ? WHERE id = ?', [today, userId]);
         }
         
+        writeUserMeCache(userId, user);
         res.json(user);
     } catch (err) {
         console.error('[Limit Sync Error]:', err);
@@ -1048,6 +1077,7 @@ app.put('/api/users/:id', (req, res) => {
     const userId = req.params.id;
 
     console.log(`[Profile Update] Request for ID: ${userId}`);
+    forgetUserMeCache(userId); // the cached copy is stale the moment the profile changes
 
     if (parseInt(userId) !== parseInt(requesterId)) {
         return res.status(403).json({ error: 'Unauthorized profile update' });
