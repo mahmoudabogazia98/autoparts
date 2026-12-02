@@ -1993,6 +1993,9 @@ function updateAuthUI() {
         
         if (el.userAvatar && currentUser.profile_image) {
             el.userAvatar.src = currentUser.profile_image;
+            el.userAvatar.style.display = '';
+            const ini = el.userAvatar.parentElement && el.userAvatar.parentElement.querySelector('.avatar-initials');
+            if (ini) ini.remove();
         }
 
         // Update Mobile Profile Trigger elements if they exist
