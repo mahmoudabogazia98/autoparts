@@ -204,10 +204,10 @@
                         <div class="bubble-row ${m.from_me ? 'out' : 'in'}" data-id="${m.id}">
                             <div class="bubble ${m.from_me ? 'out' : 'in'} ${m.deleted ? 'deleted' : ''}">
                                 ${m.deleted
-                                    ? '<span class="bubble-text"><i class="fas fa-ban"></i> ' + t('This message was deleted', 'تم حذف هذه الرسالة') + '</span>'
+                                    ? '<span class="bubble-text">\u2298 ' + t('This message was deleted', 'تم حذف هذه الرسالة') + '</span>'
                                     : '<span class="bubble-text">' + m.body.replace(/[<>]/g, '').replace(/\n/g, '<br>') + '</span>'}
-                                <span class="bubble-time">${m.edited && !m.deleted ? t('edited', 'معدّلة') + ' · ' : ''}${timeText(m.created_at)}${m.from_me && !m.deleted ? '<span class="tick ' + (m.read ? 'read' : '') + '" title="' + (m.read ? t('Read', 'تمت القراءة') : t('Sent', 'اتبعتت')) + '">' + (m.read ? '<i class="fas fa-check-double"></i>' : '<i class="fas fa-check"></i>') + '</span>' : ''}</span>
-                                ${m.from_me && !m.deleted ? '<span class="bubble-actions"><button type="button" class="bubble-edit" data-id="' + m.id + '" title="' + t('Edit', 'تعديل') + '"><i class="fas fa-pen"></i></button><button type="button" class="bubble-delete" data-id="' + m.id + '" title="' + t('Delete', 'حذف') + '"><i class="fas fa-trash"></i></button></span>' : ''}
+                                <span class="bubble-time">${m.edited && !m.deleted ? t('edited', 'معدّلة') + ' · ' : ''}${timeText(m.created_at)}${m.from_me && !m.deleted ? '<span class="tick ' + (m.read ? 'read' : '') + '" title="' + (m.read ? t('Read', 'تمت القراءة') : t('Sent', 'اتبعتت')) + '">' + (m.read ? '\u2713\u2713' : '\u2713') + '</span>' : ''}</span>
+                                ${m.from_me && !m.deleted ? '<span class="bubble-actions"><button type="button" class="bubble-edit" data-id="' + m.id + '" title="' + t('Edit', 'تعديل') + '">\u270E</button><button type="button" class="bubble-delete" data-id="' + m.id + '" title="' + t('Delete', 'حذف') + '">\u2715</button></span>' : ''}
                             </div>
                         </div>
                     `).join('')
