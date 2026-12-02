@@ -1940,6 +1940,12 @@ function renderCategoryRow() {
         });
     }
     updateCategoryCounts();
+    // the highlighted chip always follows the category actually being shown
+    row.querySelectorAll('.category-chip').forEach(b => {
+        const on = b.dataset.cat === activeCategory;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
 }
 
 function renderProducts(filterQuery = '', category = activeCategory) {
