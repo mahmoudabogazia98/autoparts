@@ -185,7 +185,9 @@ const translations = {
         avg_sale: "Avg. Sale Price",
         analytics_desc: "Detailed insights into your selling performance.",
         sales_trend: "Sales Trend",
-        category_dist: "Category Distribution"
+        category_dist: "Category Distribution",
+        edit_profile_hint: "Click to Edit Profile",
+        trigger_welcome: "Welcome!"
     },
     ar: {
         nav_brand: "مركز قطع الغيار",
@@ -361,7 +363,9 @@ const translations = {
         avg_sale: "متوسط سعر البيع",
         analytics_desc: "رؤية تفصيلية لأداء مبيعاتك على المنصة.",
         sales_trend: "اتجاه المبيعات",
-        category_dist: "توزيع المبيعات حسب الفئة"
+        category_dist: "توزيع المبيعات حسب الفئة",
+        edit_profile_hint: "اضغط لتعديل الملف الشخصي",
+        trigger_welcome: "مرحباً!"
     }
 };
 
@@ -381,6 +385,13 @@ console.log(`[System] API base set to: ${API_URL} (Origin: ${window.location.ori
 
 // --- State ---
 let currentLang = localStorage.getItem('lang') || 'ar'; // Default to Arabic for Egyptian users
+
+// Prices are shown in Egyptian pounds (EGP) everywhere on the site
+function formatPrice(value) {
+    const amount = Number(value) || 0;
+    const text = amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return currentLang === 'en' ? `EGP ${text}` : `${text} ج.م`;
+}
 let currentTheme = localStorage.getItem('theme') || 'light';
 let currentUser = JSON.parse(localStorage.getItem('currentUser')) || null;
 let favorites = currentUser ? (JSON.parse(localStorage.getItem(`favorites_${currentUser.id}`)) || []) : [];
@@ -629,7 +640,7 @@ function openProductDetail(id) {
 
     document.getElementById('detailImg').src = p.image || 'https://via.placeholder.com/400x300?text=No+Image';
     document.getElementById('detailName').textContent = name;
-    document.getElementById('detailPrice').textContent = `$${p.price}`;
+    document.getElementById('detailPrice').textContent = formatPrice(p.price);
     document.getElementById('detailCategory').textContent = translations[currentLang][`cat_${p.category}`] || p.category;
     document.getElementById('detailCondition').textContent = translations[currentLang][`cond_${p.condition.toLowerCase()}`] || p.condition;
     document.getElementById('detailSeller').textContent = p.seller_name || 'Guest';
@@ -665,6 +676,12 @@ function setupDetailListeners() {
 window.openProductDetail = openProductDetail;
 
 async function init() {
+    // The dashboard is for signed-in users only: send visitors to the login page
+    if (window.location.pathname.includes('dashboard.html') && !currentUser) {
+        window.location.replace('login.html');
+        return;
+    }
+
     // Initialize Hero Carousel
     const heroCarouselEl = document.getElementById('heroCarousel');
     if (heroCarouselEl && typeof bootstrap !== 'undefined') {
@@ -1443,7 +1460,7 @@ function renderProducts(filterQuery = '', category = 'all') {
                 </div>
 
                 <div class="product-price-row">
-                    <span class="product-price">$${p.price}</span>
+                    <span class="product-price">${formatPrice(p.price)}</span>
                     <button class="btn-fav ${isFavorite ? 'active' : ''}" onclick="toggleFavorite(${p.id})">
                         ${isFavorite ? '<i class="fas fa-heart"></i>' : '<i class="far fa-heart"></i>'}
                     </button>
@@ -1476,7 +1493,7 @@ async function renderDashboard() {
     if (el.userSoldListings) el.userSoldListings.innerHTML = '';
 
     if (!currentUser) {
-        el.userListings.innerHTML = `<p data-i18n="no_listings">Please login to view your listings.</p>`;
+        el.userListings.innerHTML = `<p data-i18n="no_listings">${currentLang === 'en' ? 'Please sign in to view your listings.' : 'سجّل الدخول لعرض منتجاتك.'}</p>`;
         return;
     }
 
@@ -1512,7 +1529,7 @@ async function renderDashboard() {
                     <img src="${p.image}" alt="${sanitizeHTML(name)}" style="width:80px; height:80px; border-radius:8px; object-fit:cover;">
                     <div class="fav-item-info" style="flex:1; margin:0 15px;">
                         <h4 style="margin:0;">${sanitizeHTML(name)}</h4>
-                        <p style="color:var(--accent-orange); font-weight:600; margin:5px 0;">$${p.price}</p>
+                        <p style="color:var(--accent-orange); font-weight:600; margin:5px 0;">${formatPrice(p.price)}</p>
                     </div>
                     <div class="dashboard-actions" style="display:flex; flex-direction:column; gap:8px;">
                         <button class="btn btn-primary btn-sm" onclick="openEditModal(${p.id})">${currentLang === 'ar' ? 'تعديل البيانات' : 'Edit Details'}</button>
@@ -1541,7 +1558,7 @@ async function renderDashboard() {
                         <img src="${p.image}" alt="${name}" style="width:80px; height:80px; border-radius:8px; object-fit:cover; filter: grayscale(1);">
                         <div class="fav-item-info" style="flex:1; margin:0 15px;">
                             <h4 style="margin:0; opacity:0.7;">${name}</h4>
-                            <p style="color:var(--text-muted); font-weight:600; margin:5px 0;">$${p.price}</p>
+                            <p style="color:var(--text-muted); font-weight:600; margin:5px 0;">${formatPrice(p.price)}</p>
                             <span class="sold-badge">${currentLang === 'ar' ? 'مباع' : 'Sold'}</span>
                             ${isPubliclyHidden ? `<span class="hidden-badge" style="font-size:0.7rem; color:var(--text-muted); display:block;">${currentLang === 'ar' ? '(مخفي من العرض العام)' : '(Hidden from public view)'}</span>` : ''}
                         </div>
@@ -1578,9 +1595,9 @@ async function renderSalesChart() {
         // Update Stats Grid
         const { stats, monthly } = data;
         if (stats) {
-            document.getElementById('statTotalRevenue').textContent = `$${Number(stats.total_revenue || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            document.getElementById('statTotalRevenue').textContent = formatPrice(stats.total_revenue || 0);
             document.getElementById('statItemsSold').textContent = stats.total_sold || 0;
-            document.getElementById('statAvgPrice').textContent = `$${Number(stats.avg_price || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+            document.getElementById('statAvgPrice').textContent = formatPrice(stats.avg_price || 0);
         }
 
         if (salesChart) salesChart.destroy();
@@ -2116,7 +2133,7 @@ function renderFavorites() {
             <img src="${f.image}" alt="${name}">
             <div class="fav-item-info">
                 <h4>${name}</h4>
-                <p class="product-price">$${f.price}</p>
+                <p class="product-price">${formatPrice(f.price)}</p>
                 <div class="fav-item-meta">
                     <span>👤 ${f.seller_name || 'Guest'}</span>
                 </div>
