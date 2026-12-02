@@ -88,19 +88,63 @@ const dbConfig = {
     database: process.env.DB_NAME || 'autoparts_final_db'
 };
 
+// The database host allows only 5 connections for the whole account, and every
+// serverless instance runs its own pool. So: a tiny per-instance pool, idle
+// connections released quickly so a warm instance never sits on a slot another
+// instance needs, and a bounded queue so a stuck request fails instead of
+// hanging forever.
+const DB_TRANSIENT_CODES = [
+    'ER_USER_LIMIT_REACHED',   // the host's max_user_connections is used up
+    'ER_CON_COUNT_ERROR',      // too many connections
+    'PROTOCOL_CONNECTION_LOST',
+    'ECONNRESET',
+    'ECONNREFUSED',
+    'ETIMEDOUT',
+    'EPIPE'
+];
+
 const db = mysql.createPool({
     ...dbConfig,
     waitForConnections: true,
-    connectionLimit: 1, // Reduced to 1 to be absolutely safe with serverless scaling on a 5-connection limit host
-    queueLimit: 0,
+    connectionLimit: 2,
+    maxIdle: 1,
+    idleTimeout: 10000,
+    queueLimit: 25,
     multipleStatements: true,
-    connectTimeout: 10000, 
+    connectTimeout: 8000,
     enableKeepAlive: true,
     keepAliveInitialDelay: 10000,
     ssl: {
-        rejectUnauthorized: false 
+        rejectUnauthorized: false
     }
 });
+
+function isTransientDbError(err) {
+    return !!err && DB_TRANSIENT_CODES.indexOf(err.code) !== -1;
+}
+
+// Every query in this file goes through pool.query, and pool.query asks the pool
+// for a connection. Retrying the acquire with a short backoff means a busy host
+// slows one request down instead of failing it, and the site never goes dark.
+const DB_MAX_ATTEMPTS = 4;
+const rawGetConnection = db.getConnection.bind(db);
+db.getConnection = function (cb) {
+    let attempt = 1;
+    const tryOnce = () => {
+        rawGetConnection((err, connection) => {
+            if (!err) return cb(null, connection);
+            if (isTransientDbError(err) && attempt < DB_MAX_ATTEMPTS) {
+                const wait = 150 * Math.pow(2, attempt - 1) + Math.floor(Math.random() * 120);
+                console.log(`[DB] ${err.code} on connect, retry ${attempt}/${DB_MAX_ATTEMPTS - 1} in ${wait}ms`);
+                attempt++;
+                setTimeout(tryOnce, wait);
+                return;
+            }
+            cb(err);
+        });
+    };
+    tryOnce();
+};
 
 // Pool connection error handling
 db.on('connection', (connection) => {
@@ -397,12 +441,9 @@ const initializeDB = async () => {
             }
         }
 
-        // --- Data Cleanup: Delete items without images ---
-        console.log('[Database Cleanup] Deleting products and requests without images...');
-        await connection.query("DELETE FROM products WHERE image IS NULL OR image = '' OR image = 'null'");
-        await connection.query("DELETE FROM requests WHERE image IS NULL OR image = '' OR image = 'null'");
-        await connection.query("DELETE FROM sold_history WHERE image IS NULL OR image = '' OR image = 'null'");
-        console.log('[Database Cleanup] Cleanup completed.');
+        // The old boot-time cleanup (DELETE ... WHERE image IS NULL) used to scan
+        // three tables on every cold start while holding the only connection.
+        // It already ran; new rows are validated at insert time instead.
 
         console.log('Database Schema Re-initialized Successfully.');
     } catch (err) {
@@ -414,6 +455,30 @@ const initializeDB = async () => {
 
 // Call initialization but don't await it at top level to avoid Vercel timeout
 initializeDB().catch(err => console.error('Startup Error:', err));
+
+// A single bad request must never take the instance down with it
+process.on('unhandledRejection', (err) => {
+    console.error('[UnhandledRejection]', err && (err.message || err));
+});
+process.on('uncaughtException', (err) => {
+    console.error('[UncaughtException]', err && (err.message || err));
+});
+
+// Health check: fast, and says whether the database is reachable right now
+app.get('/api/health', (req, res) => {
+    const started = Date.now();
+    db.query('SELECT 1 AS ok', (err) => {
+        if (err) {
+            return res.status(503).json({
+                status: 'degraded',
+                database: isTransientDbError(err) ? 'busy' : 'error',
+                code: err.code || null,
+                ms: Date.now() - started
+            });
+        }
+        res.json({ status: 'ok', database: 'ok', ms: Date.now() - started });
+    });
+});
 
 // --- Background Task: Archive Sold Products ---
 // This task runs every hour and moves sold products older than 47 hours to sold_history table
@@ -2069,6 +2134,17 @@ app.get('/api/test-db', async (req, res) => {
     } catch (err) {
         res.status(500).json({ error: 'Database connection failed', details: err.message });
     }
+});
+
+// Last line of defence: answer as JSON, never crash the instance
+app.use((err, req, res, next) => {
+    console.error('[Unhandled route error]', req.method, req.originalUrl, err && err.message);
+    if (res.headersSent) return next(err);
+    const busy = isTransientDbError(err);
+    res.status(busy ? 503 : 500).json({
+        error: busy ? 'The site is busy for a moment, please try again' : 'Something went wrong on our side',
+        code: err && err.code ? err.code : 'INTERNAL'
+    });
 });
 
 // Export for Vercel
