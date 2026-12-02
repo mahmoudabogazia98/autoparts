@@ -693,6 +693,8 @@ function styleFileInputs(root) {
     if (!scope.querySelectorAll) return;
     scope.querySelectorAll('input[type="file"]:not([data-drop-ready])').forEach((input) => {
         input.setAttribute('data-drop-ready', '1');
+        // Hidden pickers (the avatar button) keep their own trigger; they get no dropzone
+        if (input.hidden || input.hasAttribute('hidden') || input.closest('.profile-img-container')) return;
         const isEn = (localStorage.getItem('lang') || 'ar') === 'en';
         const label = input.id ? document.querySelector('label[for="' + input.id + '"]') : null;
         const title = (label && label.textContent.trim()) || (isEn ? 'Choose a photo' : 'اختار صورة');
