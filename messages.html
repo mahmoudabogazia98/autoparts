@@ -63,8 +63,22 @@
                     </div>
                 </div>
 
+                <div id="dealBar" class="deal-bar" style="display:none;">
+                    <button type="button" id="dealOpenBtn" class="btn btn-outline deal-open-btn"></button>
+                    <form id="dealForm" class="deal-form" style="display:none;">
+                        <select id="dealRole"><option value="seller"></option><option value="buyer"></option></select>
+                        <input type="text" id="dealItem" maxlength="160" autocomplete="off">
+                        <input type="number" id="dealPrice" min="1" step="0.01" inputmode="decimal">
+                        <p id="dealNote" class="muted deal-note"></p>
+                        <button type="submit" class="btn btn-primary" id="dealSubmit"></button>
+                    </form>
+                    <div id="dealList" class="deal-list"></div>
+                </div>
+
                 <div id="threadMessages" class="thread-messages"></div>
 
+                <div id="pendingReply" class="pending-product" style="display:none;"></div>
+                <div id="pendingProduct" class="pending-product" style="display:none;"></div>
                 <form id="threadForm" class="thread-form" style="display:none;">
                     <input type="text" id="threadInput" maxlength="2000" autocomplete="off">
                     <button type="submit" class="btn btn-primary" id="threadSend"></button>
@@ -102,6 +116,7 @@
                 <ul>
                     <li><a href="index.html" data-i18n="nav_brand">Home</a></li>
                     <li><a href="requests.html" data-i18n="requests_title">Part Requests</a></li>
+                    <li><a href="analytics.html" data-i18n="analytics_link">Market Analytics</a></li>
                     <li><a href="product.html" data-i18n="products_all">All Products</a></li>
                     <li><a href="dashboard.html" data-i18n="dashboard">Dashboard</a></li>
                     <li><a href="login.html" data-i18n="login">Login</a></li>
@@ -178,6 +193,7 @@
                 document.querySelectorAll('.conversation').forEach(btn => {
                     btn.addEventListener('click', () => {
                         openUserId = Number(btn.dataset.user);
+                        lastDealsKey = ''; el('dealList').innerHTML = ''; pendingProduct = null; el('pendingProduct').style.display = 'none'; clearReply();
                         history.replaceState({}, '', 'messages.html?user=' + openUserId);
                         loadThread();
                         loadConversations();
@@ -189,6 +205,7 @@
                 const messages = data.messages || [];
                 el('threadHeader').style.display = 'flex';
                 el('threadForm').style.display = 'flex';
+                el('dealBar').style.display = 'block';
                 el('threadEmpty').style.display = 'none';
                 el('threadAvatar').src = data.user.profile_image || 'https://via.placeholder.com/44';
                 el('threadName').textContent = data.user.full_name || '';
@@ -202,12 +219,13 @@
                 el('threadMessages').innerHTML = messages.length
                     ? messages.map(m => `
                         <div class="bubble-row ${m.from_me ? 'out' : 'in'}" data-id="${m.id}">
-                            <div class="bubble ${m.from_me ? 'out' : 'in'} ${m.deleted ? 'deleted' : ''}">
+                            <div class="bubble ${m.from_me ? 'out' : 'in'} ${m.deleted ? 'deleted' : ''}" ${m.deleted ? '' : 'tabindex="0" role="button" aria-haspopup="menu" data-id="' + m.id + '"'}>
+                                ${m.reply ? '<div class="bubble-quote" data-goto="' + m.reply.id + '"><span class="bp-label">' + (m.reply.from_me ? t('You', 'أنت') : '') + '</span>' + (m.reply.deleted ? '\u2298 ' + t('This message was deleted', 'تم حذف هذه الرسالة') : m.reply.body.replace(/[<>]/g, '')) + '</div>' : ''}
+                                ${m.product ? '<div class="bubble-product"><span class="bp-label">' + t('About listing', 'بخصوص الإعلان') + '</span><strong>' + (currentLang === 'en' ? m.product.name_en : m.product.name_ar).replace(/[<>]/g, '') + '</strong><span class="bp-price">' + money(m.product.price) + '</span></div>' : ''}
                                 ${m.deleted
                                     ? '<span class="bubble-text">\u2298 ' + t('This message was deleted', 'تم حذف هذه الرسالة') + '</span>'
                                     : '<span class="bubble-text">' + m.body.replace(/[<>]/g, '').replace(/\n/g, '<br>') + '</span>'}
                                 <span class="bubble-time">${m.edited && !m.deleted ? t('edited', 'معدّلة') + ' · ' : ''}${timeText(m.created_at)}${m.from_me && !m.deleted ? '<span class="tick ' + (m.read ? 'read' : '') + '" title="' + (m.read ? t('Read', 'تمت القراءة') : t('Sent', 'اتبعتت')) + '">' + (m.read ? '\u2713\u2713' : '\u2713') + '</span>' : ''}</span>
-                                ${m.from_me && !m.deleted ? '<span class="bubble-actions"><button type="button" class="bubble-edit" data-id="' + m.id + '" title="' + t('Edit', 'تعديل') + '">\u270E</button><button type="button" class="bubble-delete" data-id="' + m.id + '" title="' + t('Delete', 'حذف') + '">\u2715</button></span>' : ''}
                             </div>
                         </div>
                     `).join('')
@@ -215,13 +233,119 @@
 
                 const box = el('threadMessages');
                 box.scrollTop = box.scrollHeight;
-                box.querySelectorAll('.bubble-edit').forEach(b => b.addEventListener('click', () => editMessage(b.dataset.id, messages)));
-                box.querySelectorAll('.bubble-delete').forEach(b => b.addEventListener('click', () => deleteMessage(b.dataset.id)));
+                currentMessages = messages;
+                box.querySelectorAll('.bubble[data-id]').forEach(b => attachMenuTriggers(b));
+                box.querySelectorAll('.bubble-quote').forEach(q => q.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const target = box.querySelector('.bubble-row[data-id="' + q.dataset.goto + '"]');
+                    if (target) { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); target.classList.add('flash'); setTimeout(() => target.classList.remove('flash'), 1200); }
+                }));
             }
+
+
+            // --- Message menu: long-press (touch), right-click or Enter/menu key (desktop) ---
+            let currentMessages = [];
+            let menuEl = null;
+            let pendingReply = null;
+
+            function closeMenu() {
+                if (menuEl) { menuEl.remove(); menuEl = null; }
+            }
+
+            function openMenu(bubble, x, y) {
+                closeMenu();
+                const msg = currentMessages.find(mm => String(mm.id) === String(bubble.dataset.id));
+                if (!msg || msg.deleted) return;
+                const items = [
+                    ['reply', t('Reply', 'رد')],
+                    ['copy', t('Copy', 'نسخ')]
+                ];
+                if (msg.from_me) { items.push(['edit', t('Edit', 'تعديل')]); items.push(['delete', t('Delete', 'حذف')]); }
+                menuEl = document.createElement('div');
+                menuEl.className = 'msg-menu';
+                menuEl.setAttribute('role', 'menu');
+                menuEl.innerHTML = items.map(i => '<button type="button" role="menuitem" data-act="' + i[0] + '" class="' + (i[0] === 'delete' ? 'danger' : '') + '">' + i[1] + '</button>').join('');
+                document.body.appendChild(menuEl);
+                const w = menuEl.offsetWidth, h = menuEl.offsetHeight;
+                menuEl.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px';
+                menuEl.style.top = Math.max(8, Math.min(y, window.innerHeight - h - 8)) + 'px';
+                menuEl.addEventListener('click', (e) => {
+                    const b = e.target.closest('button[data-act]');
+                    if (!b) return;
+                    const act = b.dataset.act;
+                    closeMenu();
+                    runAction(act, msg);
+                });
+                menuEl.addEventListener('keydown', (e) => {
+                    const btns = [...menuEl.querySelectorAll('button')];
+                    const i = btns.indexOf(document.activeElement);
+                    if (e.key === 'ArrowDown') { e.preventDefault(); btns[(i + 1) % btns.length].focus(); }
+                    if (e.key === 'ArrowUp') { e.preventDefault(); btns[(i - 1 + btns.length) % btns.length].focus(); }
+                });
+                const first = menuEl.querySelector('button');
+                if (first) first.focus({ preventScroll: true });
+            }
+
+            function runAction(act, msg) {
+                if (act === 'reply') setReply(msg);
+                else if (act === 'copy') copyText(msg.body);
+                else if (act === 'edit') editMessage(msg.id, currentMessages);
+                else if (act === 'delete') deleteMessage(msg.id);
+            }
+
+            async function copyText(text) {
+                try { await navigator.clipboard.writeText(text); }
+                catch (e) {
+                    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+                    try { document.execCommand('copy'); } catch (e2) { /* ignore */ }
+                    ta.remove();
+                }
+                showToast(t('Copied', 'تم النسخ'), 'success');
+            }
+
+            function setReply(msg) {
+                pendingReply = { id: msg.id, body: msg.body, from_me: msg.from_me };
+                const box = el('pendingReply');
+                box.style.display = 'flex';
+                box.innerHTML = '<span class="pp-text"><span class="bp-label">' + t('Replying to', 'رد على') + ' ' + (msg.from_me ? t('yourself', 'نفسك') : (el('threadName').textContent || '')) + '</span><br>' + msg.body.slice(0, 100).replace(/[<>]/g, '') + '</span><button type="button" id="replyClear" title="' + t('Cancel reply', 'إلغاء الرد') + '">\u2715</button>';
+                el('replyClear').addEventListener('click', clearReply);
+                el('threadInput').focus();
+            }
+            function clearReply() {
+                pendingReply = null;
+                el('pendingReply').style.display = 'none';
+                el('pendingReply').innerHTML = '';
+            }
+
+            function attachMenuTriggers(bubble) {
+                let timer = null, sx = 0, sy = 0, fired = false;
+                const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
+                bubble.addEventListener('pointerdown', (e) => {
+                    if (e.pointerType === 'mouse') return; // mouse uses right-click
+                    fired = false; sx = e.clientX; sy = e.clientY;
+                    cancel();
+                    timer = setTimeout(() => { fired = true; timer = null; if (navigator.vibrate) { try { navigator.vibrate(15); } catch (er) {} } openMenu(bubble, sx, sy); }, 500);
+                });
+                bubble.addEventListener('pointermove', (e) => { if (timer && (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10)) cancel(); });
+                ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => bubble.addEventListener(ev, cancel));
+                bubble.addEventListener('contextmenu', (e) => { e.preventDefault(); cancel(); openMenu(bubble, e.clientX, e.clientY); });
+                bubble.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+                        e.preventDefault();
+                        const r = bubble.getBoundingClientRect();
+                        openMenu(bubble, r.left + 20, r.bottom - 4);
+                    }
+                });
+            }
+
+            document.addEventListener('pointerdown', (e) => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); }, true);
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+            window.addEventListener('scroll', closeMenu, true);
+            window.addEventListener('resize', closeMenu);
 
             async function editMessage(id, messages) {
                 const current = (messages.find(m => String(m.id) === String(id)) || {}).body || '';
-                const next = window.prompt(t('Edit your message', 'عدّل رسالتك'), current);
+                const next = window.prompt(t('Edit your message (the earlier version is kept for dispute review)', 'عدّل رسالتك (النسخة القديمة بتتحفظ لحل النزاعات)'), current);
                 if (next === null || !next.trim() || next.trim() === current) return;
                 try {
                     const res = await fetch(API_URL + '/messages/' + id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body: next.trim() }) });
@@ -232,13 +356,142 @@
             }
 
             async function deleteMessage(id) {
-                if (!window.confirm(t('Delete this message for both of you?', 'تمسح الرسالة دي عند الطرفين؟'))) return;
+                if (!window.confirm(t('Delete this message for both of you? It disappears from the chat. A protected copy is kept for dispute and safety review, and other users cannot see it.', 'تمسح الرسالة دي عند الطرفين؟ هتختفي من الشات. بيتحفظ نسخة محمية لحل النزاعات والأمان، ومحدش من المستخدمين يقدر يشوفها.'))) return;
                 try {
                     const res = await fetch(API_URL + '/messages/' + id, { method: 'DELETE' });
                     const data = await res.json();
                     if (!res.ok) throw new Error(data.error || 'Failed');
                     loadThread(); loadConversations();
                 } catch (err) { showToast(err.message, 'error'); }
+            }
+
+
+            // --- Deals: record what was sold and bought, the other person confirms, then both can rate ---
+            const money = (n) => Number(n).toLocaleString(currentLang === 'en' ? 'en-US' : 'ar-EG') + ' ' + t('EGP', 'ج.م');
+            let lastDealsKey = '';
+            const statusText = (d) => ({
+                pending: d.proposed_by_me ? t('Waiting for the other person', 'في انتظار تأكيد الطرف التاني') : t('Waiting for your answer', 'في انتظار ردك'),
+                confirmed: t('Confirmed by both', 'مؤكد من الطرفين'),
+                declined: t('Declined', 'مرفوض'),
+                cancelled: t('Cancelled', 'ملغي')
+            })[d.status] || d.status;
+
+            function renderDeals(deals) {
+                const key = JSON.stringify(deals);
+                if (key === lastDealsKey) return;
+                lastDealsKey = key;
+                const box = el('dealList');
+                const hadFocus = box.contains(document.activeElement);
+                if (hadFocus) return; // do not wipe a rating the person is typing
+                box.innerHTML = deals.map(d => {
+                    const me = d.my_role === 'seller' ? t('You sold', 'أنت البائع') : t('You bought', 'أنت المشتري');
+                    let actions = '';
+                    if (d.status === 'pending' && !d.proposed_by_me) {
+                        actions = '<button type="button" class="btn btn-primary deal-act" data-id="' + d.id + '" data-action="confirm">' + t('Confirm deal', 'أؤكد التعامل') + '</button>' +
+                                  '<button type="button" class="btn btn-outline deal-act" data-id="' + d.id + '" data-action="decline">' + t('Decline', 'رفض') + '</button>';
+                    } else if (d.status === 'pending') {
+                        actions = '<button type="button" class="btn btn-outline deal-act" data-id="' + d.id + '" data-action="cancel">' + t('Cancel', 'إلغاء') + '</button>';
+                    } else if (d.status === 'confirmed') {
+                        const stars = [1,2,3,4,5].map(n => '<button type="button" class="deal-star ' + (d.my_stars && n <= d.my_stars ? 'active' : '') + '" data-value="' + n + '">\u2605</button>').join('');
+                        actions = '<div class="deal-rate" data-id="' + d.id + '" data-stars="' + (d.my_stars || 0) + '"><span class="deal-rate-label">' + (d.my_role === 'seller' ? t('Rate the buyer', 'قيّم المشتري') : t('Rate the seller', 'قيّم البائع')) + '</span><span class="deal-stars">' + stars + '</span>' +
+                                  '<input type="text" class="deal-comment" maxlength="500" placeholder="' + t('Comment (optional)', 'تعليق (اختياري)') + '" value="' + (d.my_comment || '').replace(/[<>"]/g, '') + '">' +
+                                  '<button type="button" class="btn btn-primary deal-rate-save">' + (d.my_stars ? t('Update rating', 'تعديل التقييم') : t('Save rating', 'حفظ التقييم')) + '</button></div>';
+                    }
+                    return '<div class="deal-card ' + d.status + '"><div class="deal-top"><strong>' + d.item_name.replace(/[<>]/g, '') + '</strong><span class="deal-price">' + money(d.agreed_price) + '</span></div>' +
+                           '<div class="deal-meta">' + me + ' \u00b7 <span class="deal-status ' + d.status + '">' + statusText(d) + '</span></div>' + actions + '</div>';
+                }).join('');
+                box.querySelectorAll('.deal-act').forEach(b => b.addEventListener('click', () => answerDeal(b.dataset.id, b.dataset.action)));
+                box.querySelectorAll('.deal-rate').forEach(r => {
+                    r.querySelectorAll('.deal-star').forEach(sb => sb.addEventListener('click', () => {
+                        r.dataset.stars = sb.dataset.value;
+                        r.querySelectorAll('.deal-star').forEach(x => x.classList.toggle('active', Number(x.dataset.value) <= Number(sb.dataset.value)));
+                    }));
+                    r.querySelector('.deal-rate-save').addEventListener('click', () => saveRating(r));
+                });
+            }
+
+            async function loadDeals() {
+                if (!openUserId) return;
+                try {
+                    const res = await fetch(API_URL + '/deals/with/' + openUserId);
+                    if (!res.ok) return;
+                    renderDeals(await res.json());
+                } catch (err) { /* ignore */ }
+            }
+
+            async function answerDeal(id, action) {
+                try {
+                    const res = await fetch(API_URL + '/deals/' + id + '/respond', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: action }) });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Failed');
+                    lastDealsKey = ''; loadDeals();
+                } catch (err) { showToast(err.message, 'error'); }
+            }
+
+            async function saveRating(r) {
+                const stars = Number(r.dataset.stars);
+                if (!stars) { showToast(t('Pick a star rating first', 'اختار عدد النجوم الأول'), 'error'); return; }
+                try {
+                    const res = await fetch(API_URL + '/ratings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deal_id: Number(r.dataset.id), stars: stars, comment: r.querySelector('.deal-comment').value.trim() }) });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Failed');
+                    showToast(t('Rating saved', 'تم حفظ التقييم'), 'success');
+                    lastDealsKey = ''; loadDeals();
+                } catch (err) { showToast(err.message, 'error'); }
+            }
+
+            function setupDealForm() {
+                el('dealOpenBtn').textContent = t('\ud83e\udd1d Record a deal', '\ud83e\udd1d تسجيل تعامل');
+                el('dealRole').options[0].text = t('I am the seller', 'أنا البائع');
+                el('dealRole').options[1].text = t('I am the buyer', 'أنا المشتري');
+                el('dealItem').placeholder = t('Item (e.g. front brake pads)', 'القطعة (مثال: تيل فرامل أمامي)');
+                el('dealPrice').placeholder = t('Agreed price (EGP)', 'السعر المتفق عليه (ج.م)');
+                el('dealNote').textContent = t('Payment happens outside the site. The site does not handle any money. The deal counts only after the other person confirms it.', 'الدفع بيتم خارج الموقع، والموقع مش بيتعامل في أي فلوس. التعامل بيتحسب بس بعد ما الطرف التاني يأكده.');
+                el('dealSubmit').textContent = t('Send for confirmation', 'ابعت للتأكيد');
+                el('dealOpenBtn').addEventListener('click', () => {
+                    const f = el('dealForm');
+                    f.style.display = f.style.display === 'none' ? 'flex' : 'none';
+                });
+                el('dealForm').addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    try {
+                        const res = await fetch(API_URL + '/deals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ other_id: openUserId, my_role: el('dealRole').value, item_name: el('dealItem').value.trim(), agreed_price: Number(el('dealPrice').value) }) });
+                        const data = await res.json();
+                        if (!res.ok) throw new Error(data.error || 'Failed');
+                        el('dealItem').value = ''; el('dealPrice').value = ''; el('dealForm').style.display = 'none';
+                        showToast(t('Sent. The other person must confirm.', 'اتبعت. لازم الطرف التاني يأكد.'), 'success');
+                        lastDealsKey = ''; loadDeals();
+                    } catch (err) { showToast(err.message, 'error'); }
+                });
+            }
+
+
+            // --- Listing context: opened from a listing's chat button (?product=ID). Prefills a draft, never sends by itself ---
+            let pendingProduct = null;
+            async function loadPendingProduct() {
+                const pid = Number(new URLSearchParams(window.location.search).get('product')) || null;
+                if (!pid || !openUserId) return;
+                try {
+                    const res = await fetch(API_URL + '/products/' + pid + '/brief');
+                    if (!res.ok) return;
+                    const p = await res.json();
+                    if (Number(p.user_id) !== Number(openUserId)) return;
+                    pendingProduct = p;
+                    const name = currentLang === 'en' ? p.name_en : p.name_ar;
+                    const box = el('pendingProduct');
+                    box.style.display = 'flex';
+                    box.innerHTML = '<span class="pp-text"><span class="bp-label">' + t('You are asking about', 'بتسأل عن') + '</span> <strong>' + name.replace(/[<>]/g, '') + '</strong> \u00b7 ' + money(p.price) + '</span><button type="button" id="pendingClear" title="' + t('Remove', 'إزالة') + '">\u2715</button>';
+                    el('pendingClear').addEventListener('click', clearPending);
+                    if (!el('threadInput').value.trim()) {
+                        el('threadInput').value = t('Hello, I am interested in: ', 'مرحباً، أنا مهتم بـ: ') + name;
+                    }
+                } catch (err) { /* ignore */ }
+            }
+            function clearPending() {
+                pendingProduct = null;
+                el('pendingProduct').style.display = 'none';
+                el('pendingProduct').innerHTML = '';
+                history.replaceState({}, '', 'messages.html?user=' + openUserId);
             }
 
             async function loadConversations() {
@@ -251,12 +504,13 @@
             }
 
             async function loadThread() {
-                if (!openUserId) return;
+                if (!openUserId || menuEl) return;
                 try {
                     const res = await fetch(API_URL + '/messages/' + openUserId);
                     if (!res.ok) return;
                     const data = await res.json();
                     renderThread(data);
+                    loadDeals();
                     if (window.refreshUnreadBadge) window.refreshUnreadBadge();
                 } catch (err) { /* ignore */ }
             }
@@ -267,6 +521,8 @@
                 el('threadInput').placeholder = t('Write a message...', 'اكتب رسالة...');
                 el('threadSend').textContent = t('Send', 'إرسال');
 
+                setupDealForm();
+                loadPendingProduct();
                 if (openUserId) loadThread();
                 loadConversations();
 
@@ -279,10 +535,12 @@
                         const res = await fetch(API_URL + '/messages', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ recipient_id: openUserId, body: body })
+                            body: JSON.stringify({ recipient_id: openUserId, body: body, product_id: pendingProduct ? pendingProduct.id : undefined, reply_to_id: pendingReply ? pendingReply.id : undefined })
                         });
                         const data = await res.json();
                         if (!res.ok) throw new Error(data.error || 'Failed');
+                        if (pendingProduct) clearPending();
+                        if (pendingReply) clearReply();
                         loadThread();
                         loadConversations();
                     } catch (err) {

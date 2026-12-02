@@ -93,7 +93,8 @@ const translations = {
         sales_trend: "Market Sales Trend",
         sold_units: "Units Sold",
         market_active: "Market is active",
-        btn_buy: "Buy Now",
+        btn_buy: "Chat with seller",
+        analytics_link: "Market Analytics",
         cond_label: "Condition: ",
         date_label: "Published: ",
         no_favorites: "No favorites added yet.",
@@ -301,7 +302,8 @@ const translations = {
         sales_trend: "اتجاه مبيعات السوق",
         sold_units: "وحدة مباعة",
         market_active: "السوق نشط حالياً",
-        btn_buy: "اشتري الآن",
+        btn_buy: "كلّم البائع",
+        analytics_link: "تحليلات السوق",
         cond_label: "الحالة: ",
         date_label: "نشر في: ",
         no_favorites: "لا توجد مفضلات بعد.",
@@ -713,9 +715,9 @@ function openProductDetail(id) {
     
     actionsBox.innerHTML = `
         <button class="btn btn-primary btn-buy btn-block ${isSold ? 'btn-disabled' : ''}" 
-            onclick="${isSold ? '' : `handleProductBuy('${p.contact}', '${sanitizeHTML(name)}')`}" 
+            onclick="${isSold ? '' : `handleProductBuy(${p.id})`}" 
             ${isSold ? 'disabled' : ''}>
-            <i class="fab fa-whatsapp"></i> ${isSold ? (currentLang === 'en' ? 'SOLD OUT' : 'تم البيع') : translations[currentLang].btn_buy}
+            <i class="fas fa-comments"></i> ${isSold ? (currentLang === 'en' ? 'SOLD OUT' : 'تم البيع') : translations[currentLang].btn_buy}
         </button>
         <button class="btn btn-outline btn-block" style="margin-top:8px;" onclick="reportTarget('listing', ${p.id})">
             <i class="fas fa-flag"></i> ${currentLang === 'en' ? 'Report this listing' : 'بلّغ عن الإعلان'}
@@ -1659,7 +1661,7 @@ function renderProducts(filterQuery = '', category = 'all') {
                     </button>
                 </div>
                 <button class="btn btn-primary btn-buy btn-block ${isSold ? 'btn-disabled' : ''}" 
-                    onclick="${isSold ? '' : `handleProductBuy('${p.contact}', '${sanitizeHTML(name)}')`}" 
+                    onclick="${isSold ? '' : `handleProductBuy(${p.id})`}" 
                     data-i18n="btn_buy" 
                     ${isSold ? 'disabled' : ''}>
                     ${isSold ? (currentLang === 'en' ? 'SOLD OUT' : 'تم البيع') : translations[currentLang].btn_buy}
@@ -2111,13 +2113,24 @@ function buyOnWhatsApp(phone, productName) {
     window.open(url, '_blank');
 }
 
-function handleProductBuy(contact, name) {
+function handleProductBuy(productId) {
     if (!currentUser) {
-        showToast(currentLang === 'en' ? 'Please login to buy products!' : 'يرجى تسجيل الدخول لشراء المنتجات!', 'info');
+        showToast(currentLang === 'en' ? 'Please login to chat with the seller!' : 'سجّل دخولك الأول عشان تكلّم البائع!', 'info');
         setTimeout(() => window.location.href = 'login.html', 1500);
         return;
     }
-    buyOnWhatsApp(contact, name);
+    const p = (typeof products !== 'undefined' ? products : []).find(x => Number(x.id) === Number(productId))
+        || (typeof favorites !== 'undefined' ? favorites : []).find(x => Number(x.id) === Number(productId));
+    if (!p || !p.user_id) {
+        showToast(currentLang === 'en' ? 'Seller not found for this listing' : 'مش لاقي البائع بتاع الإعلان ده', 'error');
+        return;
+    }
+    if (Number(p.user_id) === Number(currentUser.id)) {
+        showToast(currentLang === 'en' ? 'This is your own listing' : 'ده إعلانك انت', 'info');
+        return;
+    }
+    // Opens the in-site chat with this seller; the listing travels with the message and nothing is sent automatically
+    window.location.href = 'messages.html?user=' + p.user_id + '&product=' + p.id;
 }
 window.handleProductBuy = handleProductBuy;
 
@@ -2334,7 +2347,7 @@ function renderFavorites() {
                 </div>
             </div>
             <div class="fav-item-actions">
-                <button class="btn btn-primary btn-sm" onclick="buyOnWhatsApp('${f.contact}', '${name}')" data-i18n="btn_buy">
+                <button class="btn btn-primary btn-sm" onclick="handleProductBuy(${f.id})" data-i18n="btn_buy">
                     ${translations[currentLang].btn_buy}
                 </button>
                 <button class="btn-icon delete-fav" onclick="toggleFavorite(${f.id})">🗑️</button>

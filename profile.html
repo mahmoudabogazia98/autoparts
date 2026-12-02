@@ -148,6 +148,7 @@
                 <ul>
                     <li><a href="index.html" data-i18n="nav_brand">Home</a></li>
                     <li><a href="requests.html" data-i18n="requests_title">Part Requests</a></li>
+                    <li><a href="analytics.html" data-i18n="analytics_link">Market Analytics</a></li>
                     <li><a href="product.html" data-i18n="products_all">All Products</a></li>
                     <li><a href="dashboard.html" data-i18n="dashboard">Dashboard</a></li>
                     <li><a href="login.html" data-i18n="login">Login</a></li>
@@ -292,11 +293,8 @@
                 const canRate = currentUser && Number(currentUser.id) !== profileUserId;
                 el('pubRateSection').style.display = canRate ? 'block' : 'none';
                 if (canRate) {
-                    el('pubRateTitle').textContent = t('Rate this user', 'قيّم هذا المستخدم');
-                    el('pubRateRole').options[0].text = t('As a seller', 'كبائع');
-                    el('pubRateRole').options[1].text = t('As a buyer', 'كمشتري');
-                    el('pubRateComment').placeholder = t('Say something about the deal (optional)', 'اكتب حاجة عن التعامل (اختياري)');
-                    el('pubRateSubmit').textContent = t('Save rating', 'حفظ التقييم');
+                    el('pubRateSection').innerHTML = '<h2>' + t('Rate this user', 'قيّم هذا المستخدم') + '</h2><p class="muted">' +
+                        t('You can rate this person after you both confirm a deal in the chat.', 'تقدر تقيّم الشخص ده بعد ما انتم الاتنين تأكدوا التعامل في الشات.') + '</p>';
                 }
             }
 

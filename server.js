@@ -305,6 +305,63 @@ const initializeDB = async () => {
             )
         `);
 
+        // Deals: a record both people agree on (who sold, who bought, what, at what price). Money is paid outside the site.
+        await connection.query(`
+            CREATE TABLE IF NOT EXISTS deals (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                seller_id INT NOT NULL,
+                buyer_id INT NOT NULL,
+                proposed_by INT NOT NULL,
+                item_name VARCHAR(160) NOT NULL,
+                agreed_price DECIMAL(12,2) NOT NULL,
+                status VARCHAR(12) NOT NULL DEFAULT 'pending',
+                is_test TINYINT(1) NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                responded_at DATETIME DEFAULT NULL,
+                INDEX idx_deal_seller (seller_id, status),
+                INDEX idx_deal_buyer (buyer_id, status),
+                FOREIGN KEY (seller_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (buyer_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        `);
+
+        // Ratings that belong to one confirmed deal (each side can rate the other once per deal)
+        await connection.query(`
+            CREATE TABLE IF NOT EXISTS deal_ratings (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                deal_id INT NOT NULL,
+                rater_id INT NOT NULL,
+                ratee_id INT NOT NULL,
+                ratee_role VARCHAR(10) NOT NULL DEFAULT 'seller',
+                stars TINYINT NOT NULL,
+                comment TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uniq_deal_rater (deal_id, rater_id),
+                INDEX idx_ratee (ratee_id, ratee_role),
+                FOREIGN KEY (deal_id) REFERENCES deals(id) ON DELETE CASCADE,
+                FOREIGN KEY (rater_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (ratee_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        `);
+
+        // Protected dispute copy of messages that were edited or deleted. No foreign keys on purpose:
+        // it must survive account deletion. No ordinary API reads it; only an admin, through a report.
+        await connection.query(`
+            CREATE TABLE IF NOT EXISTS message_history (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                message_id INT NOT NULL,
+                sender_id INT NOT NULL,
+                recipient_id INT NOT NULL,
+                kind VARCHAR(10) NOT NULL,
+                body TEXT,
+                actor_id INT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_hist_pair (sender_id, recipient_id),
+                INDEX idx_hist_message (message_id)
+            )
+        `);
+
         // Create Messages Table (one row per message; a conversation is the pair of users)
         await connection.query(`
             CREATE TABLE IF NOT EXISTS messages (
@@ -433,7 +490,7 @@ const initializeDB = async () => {
         }
 
         // Migration: edit and delete markers for messages (a deleted message keeps its row, loses its text)
-        for (const col of ['edited_at DATETIME DEFAULT NULL', 'deleted_at DATETIME DEFAULT NULL']) {
+        for (const col of ['edited_at DATETIME DEFAULT NULL', 'deleted_at DATETIME DEFAULT NULL', 'product_id INT DEFAULT NULL', 'reply_to_id INT DEFAULT NULL']) {
             try {
                 await connection.query('ALTER TABLE messages ADD COLUMN ' + col);
                 console.log('[Migration] Added messages.' + col.split(' ')[0]);
@@ -1034,7 +1091,7 @@ app.get('/api/products', (req, res) => {
         LEFT JOIN users u ON u.id = p.user_id
         LEFT JOIN (
             SELECT ratee_id, AVG(stars) AS avg_stars, COUNT(*) AS rating_count
-            FROM user_ratings WHERE ratee_role = 'seller'
+            FROM deal_ratings WHERE ratee_role = 'seller'
             GROUP BY ratee_id
         ) sr ON sr.ratee_id = p.user_id
         WHERE p.status = 'available'
@@ -1474,10 +1531,13 @@ app.get('/api/messages/:userId', requireAuth, (req, res) => {
     const userId = req.userId;
 
     const query = `
-        SELECT id, sender_id, recipient_id, body, read_at, created_at, edited_at, deleted_at
-        FROM messages
-        WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
-        ORDER BY id ASC
+        SELECT m.id, m.sender_id, m.recipient_id, m.body, m.read_at, m.created_at, m.edited_at, m.deleted_at, m.product_id,
+               p.name_en AS product_name_en, p.name_ar AS product_name_ar, p.price AS product_price,
+               m.reply_to_id, rm.body AS reply_body, rm.sender_id AS reply_sender, rm.deleted_at AS reply_deleted
+        FROM messages m LEFT JOIN products p ON p.id = m.product_id
+        LEFT JOIN messages rm ON rm.id = m.reply_to_id
+        WHERE (m.sender_id = ? AND m.recipient_id = ?) OR (m.sender_id = ? AND m.recipient_id = ?)
+        ORDER BY m.id ASC
         LIMIT 500
     `;
     db.query(query, [userId, otherId, otherId, userId], (err, rows) => {
@@ -1501,7 +1561,9 @@ app.get('/api/messages/:userId', requireAuth, (req, res) => {
                     from_me: Number(m.sender_id) === Number(userId),
                     read: !!m.read_at,
                     edited: !!m.edited_at,
-                    deleted: !!m.deleted_at
+                    deleted: !!m.deleted_at,
+                    reply: (m.reply_to_id && !m.deleted_at && m.reply_sender !== null) ? { id: m.reply_to_id, from_me: Number(m.reply_sender) === Number(userId), deleted: !!m.reply_deleted, body: m.reply_deleted ? '' : String(m.reply_body || '').slice(0, 140) } : null,
+                    product: (m.product_id && !m.deleted_at && m.product_name_en !== null) ? { id: m.product_id, name_en: m.product_name_en, name_ar: m.product_name_ar, price: Number(m.product_price) } : null
                 }))
             });
         });
@@ -1518,52 +1580,101 @@ app.post('/api/messages', requireAuth, (req, res) => {
     if (!body) return res.status(400).json({ error: 'Message is empty' });
     if (body.length > 2000) return res.status(400).json({ error: 'Message too long (max 2000 characters)' });
 
+    const productId = Number(req.body.product_id) || null;
+    const replyToId = Number(req.body.reply_to_id) || null;
     db.query('SELECT id FROM users WHERE id = ?', [recipientId], (userErr, people) => {
         if (userErr) return res.status(500).json({ error: userErr.message });
         if (people.length === 0) return res.status(404).json({ error: 'User not found' });
-        db.query(
-            'INSERT INTO messages (sender_id, recipient_id, body) VALUES (?, ?, ?)',
-            [req.userId, recipientId, body],
+        const doInsert = () => db.query(
+            'INSERT INTO messages (sender_id, recipient_id, body, product_id, reply_to_id) VALUES (?, ?, ?, ?, ?)',
+            [req.userId, recipientId, body, productId, replyToId],
             (insertErr, result) => {
                 if (insertErr) return res.status(500).json({ error: insertErr.message });
                 res.status(201).json({ message: 'Message sent', id: result.insertId });
             }
         );
+        // A reply can only point at a message from this same conversation
+        const insertIt = () => {
+            if (!replyToId) return doInsert();
+            db.query('SELECT id FROM messages WHERE id = ? AND ((sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?))',
+                [replyToId, req.userId, recipientId, recipientId, req.userId], (rErr, rrows) => {
+                    if (rErr) return res.status(500).json({ error: rErr.message });
+                    if (rrows.length === 0) return res.status(400).json({ error: 'That message is not in this conversation' });
+                    doInsert();
+                });
+        };
+        if (!productId) return insertIt();
+        // A listing can only be attached when it belongs to the person receiving the message
+        db.query('SELECT id FROM products WHERE id = ? AND user_id = ?', [productId, recipientId], (pErr, prows) => {
+            if (pErr) return res.status(500).json({ error: pErr.message });
+            if (prows.length === 0) return res.status(400).json({ error: 'That listing does not belong to this seller' });
+            insertIt();
+        });
+    });
+});
+
+// Small public summary of one listing, used to show "asking about" in a chat
+app.get('/api/products/:id/brief', (req, res) => {
+    const id = Number(req.params.id);
+    if (!id) return res.status(400).json({ error: 'Invalid id' });
+    db.query("SELECT id, user_id, name_en, name_ar, price, image, status FROM products WHERE id = ? AND status <> 'hidden'", [id], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (rows.length === 0) return res.status(404).json({ error: 'Listing not found' });
+        res.json(rows[0]);
     });
 });
 
 // Edit one of my own messages (the other person sees an "edited" mark)
-app.put('/api/messages/:id', requireAuth, (req, res) => {
+app.put('/api/messages/:id', requireAuth, async (req, res) => {
     const id = Number(req.params.id);
     const body = String(req.body.body || '').trim();
     if (!id) return res.status(400).json({ error: 'Invalid message id' });
     if (!body) return res.status(400).json({ error: 'Message is empty' });
     if (body.length > 2000) return res.status(400).json({ error: 'Message too long (max 2000 characters)' });
-    db.query('SELECT sender_id, deleted_at FROM messages WHERE id = ?', [id], (err, rows) => {
-        if (err) return res.status(500).json({ error: err.message });
+    try {
+        const [rows] = await db.promise().query('SELECT sender_id, recipient_id, body, created_at, deleted_at FROM messages WHERE id = ?', [id]);
         if (rows.length === 0) return res.status(404).json({ error: 'Message not found' });
-        if (Number(rows[0].sender_id) !== Number(req.userId)) return res.status(403).json({ error: 'You can only edit your own messages' });
-        if (rows[0].deleted_at) return res.status(409).json({ error: 'This message was deleted' });
-        db.query('UPDATE messages SET body = ?, edited_at = NOW() WHERE id = ? AND sender_id = ? AND deleted_at IS NULL', [body, id, req.userId], (updateErr) => {
-            if (updateErr) return res.status(500).json({ error: updateErr.message });
-            res.json({ message: 'Message updated' });
-        });
-    });
+        const m = rows[0];
+        if (Number(m.sender_id) !== Number(req.userId)) return res.status(403).json({ error: 'You can only edit your own messages' });
+        if (m.deleted_at) return res.status(409).json({ error: 'This message was deleted' });
+        await keepOriginal(id, m);
+        await db.promise().query('INSERT INTO message_history (message_id, sender_id, recipient_id, kind, body, actor_id) VALUES (?, ?, ?, ?, ?, ?)',
+            [id, m.sender_id, m.recipient_id, 'edit', body, req.userId]);
+        await db.promise().query('UPDATE messages SET body = ?, edited_at = NOW() WHERE id = ? AND sender_id = ? AND deleted_at IS NULL', [body, id, req.userId]);
+        res.json({ message: 'Message updated' });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
-// Delete one of my own messages for both sides: the text is erased, a "deleted" placeholder stays
-app.delete('/api/messages/:id', requireAuth, (req, res) => {
+// The first time a message is changed, its original text is kept in the protected dispute copy
+async function keepOriginal(id, m) {
+    const [have] = await db.promise().query("SELECT id FROM message_history WHERE message_id = ? AND kind = 'original' LIMIT 1", [id]);
+    if (have.length) return;
+    await db.promise().query('INSERT INTO message_history (message_id, sender_id, recipient_id, kind, body, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [id, m.sender_id, m.recipient_id, 'original', m.body, m.sender_id, m.created_at]);
+}
+
+// Delete one of my own messages: it disappears for both people and a "deleted" placeholder stays.
+// A protected copy is kept for dispute and safety review; ordinary users cannot read it.
+app.delete('/api/messages/:id', requireAuth, async (req, res) => {
     const id = Number(req.params.id);
     if (!id) return res.status(400).json({ error: 'Invalid message id' });
-    db.query('SELECT sender_id FROM messages WHERE id = ?', [id], (err, rows) => {
-        if (err) return res.status(500).json({ error: err.message });
+    try {
+        const [rows] = await db.promise().query('SELECT sender_id, recipient_id, body, created_at, deleted_at FROM messages WHERE id = ?', [id]);
         if (rows.length === 0) return res.status(404).json({ error: 'Message not found' });
-        if (Number(rows[0].sender_id) !== Number(req.userId)) return res.status(403).json({ error: 'You can only delete your own messages' });
-        db.query("UPDATE messages SET body = '', deleted_at = COALESCE(deleted_at, NOW()) WHERE id = ? AND sender_id = ?", [id, req.userId], (updateErr) => {
-            if (updateErr) return res.status(500).json({ error: updateErr.message });
-            res.json({ message: 'Message deleted' });
-        });
-    });
+        const m = rows[0];
+        if (Number(m.sender_id) !== Number(req.userId)) return res.status(403).json({ error: 'You can only delete your own messages' });
+        if (!m.deleted_at) {
+            await keepOriginal(id, m);
+            await db.promise().query('INSERT INTO message_history (message_id, sender_id, recipient_id, kind, body, actor_id) VALUES (?, ?, ?, ?, NULL, ?)',
+                [id, m.sender_id, m.recipient_id, 'delete', req.userId]);
+            await db.promise().query("UPDATE messages SET body = '', deleted_at = NOW() WHERE id = ? AND sender_id = ? AND deleted_at IS NULL", [id, req.userId]);
+        }
+        res.json({ message: 'Message deleted' });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
 // --- Admin (owner) area ---
@@ -1625,7 +1736,7 @@ app.get('/api/admin/overview', async (req, res) => {
                 (SELECT COALESCE(SUM(price), 0) FROM products WHERE status = 'available') AS listings_value,
                 (SELECT COUNT(*) FROM sold_history) AS listings_archived,
                 (SELECT COUNT(*) FROM requests) AS requests_total,
-                (SELECT COUNT(*) FROM user_ratings) AS ratings_total
+                (SELECT COUNT(*) FROM deal_ratings) AS ratings_total
         `, [onlineWindow]);
 
         const [categories] = await db.promise().query(`
@@ -1660,8 +1771,8 @@ app.get('/api/admin/users', (req, res) => {
         SELECT u.id, u.full_name, u.email, u.phone, u.address, u.role, u.verified, u.is_suspended, u.account_type, u.shop_name, u.total_sold,
                u.created_at, u.last_seen_at,
                (SELECT COUNT(*) FROM products p WHERE p.user_id = u.id AND p.status = 'available') AS listings_count,
-               (SELECT COALESCE(AVG(stars), 0) FROM user_ratings r WHERE r.ratee_id = u.id AND r.ratee_role = 'seller') AS seller_rating,
-               (SELECT COUNT(*) FROM user_ratings r WHERE r.ratee_id = u.id) AS ratings_count,
+               (SELECT COALESCE(AVG(stars), 0) FROM deal_ratings r WHERE r.ratee_id = u.id AND r.ratee_role = 'seller') AS seller_rating,
+               (SELECT COUNT(*) FROM deal_ratings r WHERE r.ratee_id = u.id) AS ratings_count,
                (u.last_seen_at IS NOT NULL AND u.last_seen_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE)) AS is_online
         FROM users u
         WHERE (? = '' OR u.full_name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)
@@ -1730,15 +1841,53 @@ app.delete('/api/admin/users/:id', (req, res) => {
         if (rows[0].role === 'admin') {
             return res.status(400).json({ error: 'Admin accounts cannot be deleted here' });
         }
-        db.query('DELETE FROM sold_history WHERE user_id = ?', [targetId], () => {
-            db.query('DELETE FROM users WHERE id = ?', [targetId], (deleteErr, result) => {
-                if (deleteErr) return res.status(500).json({ error: deleteErr.message });
-                auditLog(req, 'user.delete', 'user', targetId, rows[0].full_name, () => {
-                    res.json({ message: 'User deleted', deleted: result.affectedRows });
+        const purge = String(req.query.purge_evidence || '') === '1';
+        const afterPurge = (purged) => {
+            db.query('DELETE FROM sold_history WHERE user_id = ?', [targetId], () => {
+                db.query('DELETE FROM users WHERE id = ?', [targetId], (deleteErr, result) => {
+                    if (deleteErr) return res.status(500).json({ error: deleteErr.message });
+                    auditLog(req, 'user.delete', 'user', targetId, rows[0].full_name + (purge ? ' (evidence purged: ' + purged + ')' : ' (dispute copy kept)'), () => {
+                        res.json({ message: 'User deleted', deleted: result.affectedRows, evidence_purged: purged });
+                    });
                 });
+            });
+        };
+        // The protected message copy survives account deletion. It is only removed on request, and never for
+        // someone who reported anyone or was reported (an open or past dispute).
+        if (!purge) return afterPurge(0);
+        db.query("SELECT COUNT(*) AS c FROM reports WHERE reporter_id = ? OR (target_type = 'user' AND target_id = ?)", [targetId, targetId], (cErr, cRows) => {
+            if (cErr) return res.status(500).json({ error: cErr.message });
+            if (Number(cRows[0].c) > 0) return res.status(409).json({ error: 'This person is part of a report, so the dispute copy is kept' });
+            db.query('DELETE FROM message_history WHERE sender_id = ? OR recipient_id = ?', [targetId, targetId], (pErr, pRes) => {
+                if (pErr) return res.status(500).json({ error: pErr.message });
+                afterPurge(pRes.affectedRows);
             });
         });
     });
+});
+
+// Protected dispute copy of one conversation. Only reachable through a report (the reporter and the
+// reported person are the two people whose conversation is shown), only by an admin, and every view is logged.
+app.get('/api/admin/evidence/:reportId', async (req, res) => {
+    const reportId = Number(req.params.reportId);
+    if (!reportId) return res.status(400).json({ error: 'Invalid report id' });
+    try {
+        const [reports] = await db.promise().query("SELECT id, reporter_id, target_type, target_id FROM reports WHERE id = ?", [reportId]);
+        if (reports.length === 0) return res.status(404).json({ error: 'Report not found' });
+        const r = reports[0];
+        if (r.target_type !== 'user' || !r.reporter_id) return res.status(400).json({ error: 'Only a report about a person can open a conversation' });
+        const a = Number(r.reporter_id), b = Number(r.target_id);
+        const [rows] = await db.promise().query(
+            `SELECT h.id, h.message_id, h.sender_id, h.recipient_id, h.kind, h.body, h.actor_id, h.created_at
+             FROM message_history h
+             WHERE (h.sender_id = ? AND h.recipient_id = ?) OR (h.sender_id = ? AND h.recipient_id = ?)
+             ORDER BY h.message_id ASC, h.id ASC LIMIT 500`, [a, b, b, a]);
+        auditLog(req, 'evidence.view', 'report', reportId, 'conversation ' + a + '-' + b + ', rows ' + rows.length, () => {
+            res.json({ report_id: reportId, parties: [a, b], note: 'Only edited or deleted messages are kept here', versions: rows });
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
 // Verification requests waiting for the owner, with the evidence
@@ -1841,11 +1990,11 @@ app.get('/api/admin/users/:id/detail', async (req, res) => {
             'SELECT id, name_ar, name_en, price, status, date, sold_at FROM products WHERE user_id = ? ORDER BY date DESC', [userId]);
         const [received] = await dbp.query(
             `SELECT r.stars, r.comment, r.ratee_role, r.created_at, u.full_name AS from_name
-             FROM user_ratings r LEFT JOIN users u ON u.id = r.rater_id
+             FROM deal_ratings r LEFT JOIN users u ON u.id = r.rater_id
              WHERE r.ratee_id = ? ORDER BY r.id DESC LIMIT 100`, [userId]);
         const [given] = await dbp.query(
             `SELECT r.stars, r.comment, r.ratee_role, r.created_at, u.full_name AS to_name
-             FROM user_ratings r LEFT JOIN users u ON u.id = r.ratee_id
+             FROM deal_ratings r LEFT JOIN users u ON u.id = r.ratee_id
              WHERE r.rater_id = ? ORDER BY r.id DESC LIMIT 100`, [userId]);
         const [threads] = await dbp.query(
             'SELECT COUNT(DISTINCT IF(sender_id = ?, recipient_id, sender_id)) AS people, COUNT(*) AS messages FROM messages WHERE sender_id = ? OR recipient_id = ?',
@@ -2108,13 +2257,13 @@ app.get('/api/profile/:id', async (req, res) => {
         );
 
         const [summary] = await db.promise().query(
-            'SELECT ratee_role, AVG(stars) AS avg_stars, COUNT(*) AS rating_count FROM user_ratings WHERE ratee_id = ? GROUP BY ratee_role',
+            'SELECT ratee_role, AVG(stars) AS avg_stars, COUNT(*) AS rating_count FROM deal_ratings WHERE ratee_id = ? GROUP BY ratee_role',
             [userId]
         );
 
         const [recent] = await db.promise().query(
             'SELECT r.stars, r.comment, r.ratee_role, r.created_at, u.full_name AS rater_name ' +
-            'FROM user_ratings r LEFT JOIN users u ON u.id = r.rater_id ' +
+            'FROM deal_ratings r LEFT JOIN users u ON u.id = r.rater_id ' +
             'WHERE r.ratee_id = ? ORDER BY r.updated_at DESC LIMIT 20',
             [userId]
         );
@@ -2143,25 +2292,181 @@ app.get('/api/profile/:id', async (req, res) => {
     }
 });
 
-// Rate someone as a seller or as a buyer (one rating per person per role; posting again updates it)
-app.post('/api/ratings', requireAuth, (req, res) => {
-    const { ratee_id, role, stars, comment } = req.body;
-    const rateeId = Number(ratee_id);
-    const starsValue = Number(stars);
-    const rateeRole = role === 'buyer' ? 'buyer' : 'seller';
+// --- Deals: both people confirm a deal, then each can rate the other once for that deal ---
 
-    if (!rateeId) return res.status(400).json({ error: 'Missing ratee_id' });
-    if (rateeId === Number(req.userId)) return res.status(400).json({ error: 'You cannot rate yourself' });
+const DEAL_MAX_PRICE = 10000000;
+
+async function dealParties(dealId) {
+    const [rows] = await db.promise().query('SELECT * FROM deals WHERE id = ?', [dealId]);
+    return rows[0] || null;
+}
+
+// Propose a deal inside a conversation (the other person has to confirm it)
+app.post('/api/deals', requireAuth, async (req, res) => {
+    const otherId = Number(req.body.other_id);
+    const myRole = req.body.my_role === 'buyer' ? 'buyer' : (req.body.my_role === 'seller' ? 'seller' : null);
+    const item = String(req.body.item_name || '').trim();
+    const price = Number(req.body.agreed_price);
+    if (!otherId || otherId === Number(req.userId)) return res.status(400).json({ error: 'Invalid other person' });
+    if (!myRole) return res.status(400).json({ error: 'Choose whether you are the seller or the buyer' });
+    if (item.length < 2 || item.length > 160) return res.status(400).json({ error: 'Item name must be 2 to 160 characters' });
+    if (!Number.isFinite(price) || price <= 0 || price > DEAL_MAX_PRICE) return res.status(400).json({ error: 'Agreed price must be more than 0' });
+    try {
+        const [people] = await db.promise().query('SELECT id FROM users WHERE id = ?', [otherId]);
+        if (people.length === 0) return res.status(404).json({ error: 'User not found' });
+        const [talk] = await db.promise().query(
+            'SELECT 1 FROM messages WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?) LIMIT 1',
+            [req.userId, otherId, otherId, req.userId]);
+        if (talk.length === 0) return res.status(400).json({ error: 'Chat with this person first' });
+        const [pending] = await db.promise().query(
+            "SELECT COUNT(*) AS c FROM deals WHERE status = 'pending' AND ((seller_id = ? AND buyer_id = ?) OR (seller_id = ? AND buyer_id = ?))",
+            [req.userId, otherId, otherId, req.userId]);
+        if (Number(pending[0].c) >= 5) return res.status(400).json({ error: 'Too many deals waiting for an answer with this person' });
+        const sellerId = myRole === 'seller' ? req.userId : otherId;
+        const buyerId = myRole === 'seller' ? otherId : req.userId;
+        const [result] = await db.promise().query(
+            'INSERT INTO deals (seller_id, buyer_id, proposed_by, item_name, agreed_price) VALUES (?, ?, ?, ?, ?)',
+            [sellerId, buyerId, req.userId, item, price.toFixed(2)]);
+        res.status(201).json({ message: 'Deal proposed', id: result.insertId });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Deals between me and one other person, with my rating state for each
+app.get('/api/deals/with/:userId', requireAuth, async (req, res) => {
+    const otherId = Number(req.params.userId);
+    if (!otherId) return res.status(400).json({ error: 'Invalid user id' });
+    try {
+        const [rows] = await db.promise().query(
+            `SELECT d.id, d.seller_id, d.buyer_id, d.proposed_by, d.item_name, d.agreed_price, d.status, d.created_at, d.responded_at,
+                    (SELECT stars FROM deal_ratings r WHERE r.deal_id = d.id AND r.rater_id = ?) AS my_stars,
+                    (SELECT comment FROM deal_ratings r WHERE r.deal_id = d.id AND r.rater_id = ?) AS my_comment
+             FROM deals d
+             WHERE (d.seller_id = ? AND d.buyer_id = ?) OR (d.seller_id = ? AND d.buyer_id = ?)
+             ORDER BY d.id DESC LIMIT 30`,
+            [req.userId, req.userId, req.userId, otherId, otherId, req.userId]);
+        res.json(rows.map(d => ({
+            id: d.id,
+            item_name: d.item_name,
+            agreed_price: Number(d.agreed_price),
+            status: d.status,
+            my_role: Number(d.seller_id) === Number(req.userId) ? 'seller' : 'buyer',
+            proposed_by_me: Number(d.proposed_by) === Number(req.userId),
+            created_at: d.created_at,
+            responded_at: d.responded_at,
+            my_stars: d.my_stars === null ? null : Number(d.my_stars),
+            my_comment: d.my_comment || ''
+        })));
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// The other person confirms or declines; the proposer can cancel while it is still waiting
+app.put('/api/deals/:id/respond', requireAuth, async (req, res) => {
+    const dealId = Number(req.params.id);
+    const action = req.body.action;
+    if (!dealId || ['confirm', 'decline', 'cancel'].indexOf(action) === -1) return res.status(400).json({ error: 'Invalid request' });
+    try {
+        const deal = await dealParties(dealId);
+        if (!deal) return res.status(404).json({ error: 'Deal not found' });
+        const me = Number(req.userId);
+        if (me !== Number(deal.seller_id) && me !== Number(deal.buyer_id)) return res.status(403).json({ error: 'Not your deal' });
+        if (deal.status !== 'pending') return res.status(409).json({ error: 'This deal already has an answer' });
+        const proposer = Number(deal.proposed_by) === me;
+        if (action === 'cancel' && !proposer) return res.status(403).json({ error: 'Only the person who proposed it can cancel' });
+        if (action !== 'cancel' && proposer) return res.status(403).json({ error: 'The other person has to answer' });
+        const next = action === 'confirm' ? 'confirmed' : (action === 'decline' ? 'declined' : 'cancelled');
+        const [result] = await db.promise().query(
+            "UPDATE deals SET status = ?, responded_at = NOW() WHERE id = ? AND status = 'pending'", [next, dealId]);
+        if (!result.affectedRows) return res.status(409).json({ error: 'This deal already has an answer' });
+        res.json({ message: 'Deal ' + next, status: next });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Rate the other person for one confirmed deal (saving again edits your own rating for that deal)
+app.post('/api/ratings', requireAuth, async (req, res) => {
+    const dealId = Number(req.body.deal_id);
+    const starsValue = Number(req.body.stars);
+    const comment = String(req.body.comment || '').trim().slice(0, 500);
+    if (!dealId) return res.status(400).json({ error: 'Ratings belong to a confirmed deal' });
     if (!Number.isFinite(starsValue) || starsValue < 1 || starsValue > 5) {
         return res.status(400).json({ error: 'Rating must be between 1 and 5' });
     }
-
-    const query = 'INSERT INTO user_ratings (rater_id, ratee_id, ratee_role, stars, comment) VALUES (?, ?, ?, ?, ?) ' +
-        'ON DUPLICATE KEY UPDATE stars = VALUES(stars), comment = VALUES(comment)';
-    db.query(query, [req.userId, rateeId, rateeRole, Math.round(starsValue), comment || null], (err) => {
-        if (err) return res.status(500).json({ error: err.message });
+    try {
+        const deal = await dealParties(dealId);
+        if (!deal) return res.status(404).json({ error: 'Deal not found' });
+        const me = Number(req.userId);
+        const isSeller = me === Number(deal.seller_id);
+        if (!isSeller && me !== Number(deal.buyer_id)) return res.status(403).json({ error: 'Not your deal' });
+        if (deal.status !== 'confirmed') return res.status(409).json({ error: 'Both people must confirm the deal before rating' });
+        const rateeId = isSeller ? Number(deal.buyer_id) : Number(deal.seller_id);
+        const rateeRole = isSeller ? 'buyer' : 'seller';
+        await db.promise().query(
+            'INSERT INTO deal_ratings (deal_id, rater_id, ratee_id, ratee_role, stars, comment) VALUES (?, ?, ?, ?, ?, ?) ' +
+            'ON DUPLICATE KEY UPDATE stars = VALUES(stars), comment = VALUES(comment)',
+            [dealId, me, rateeId, rateeRole, Math.round(starsValue), comment || null]);
         res.json({ message: 'Rating saved' });
-    });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Sales numbers from CONFIRMED deals only (listings marked "sold" are not counted here)
+app.get('/api/analytics/deals', async (req, res) => {
+    try {
+        const q = (sql, p) => db.promise().query(sql, p || []).then(r => r[0]);
+        const [totals] = await q("SELECT COUNT(*) AS deals, COALESCE(SUM(agreed_price),0) AS value, COALESCE(AVG(agreed_price),0) AS avg_price FROM deals WHERE status = 'confirmed'");
+        const [pending] = await q("SELECT COUNT(*) AS c FROM deals WHERE status = 'pending'");
+        const topSellers = await q(
+            `SELECT u.id, COALESCE(NULLIF(u.shop_name,''), u.full_name) AS name, COALESCE(u.account_type,'individual') AS account_type,
+                    COUNT(*) AS deals, SUM(d.agreed_price) AS value
+             FROM deals d JOIN users u ON u.id = d.seller_id WHERE d.status = 'confirmed'
+             GROUP BY u.id, name, account_type ORDER BY deals DESC, value DESC LIMIT 5`);
+        const topBuyers = await q(
+            `SELECT u.id, u.full_name AS name, COUNT(*) AS deals, SUM(d.agreed_price) AS value
+             FROM deals d JOIN users u ON u.id = d.buyer_id WHERE d.status = 'confirmed'
+             GROUP BY u.id, u.full_name ORDER BY deals DESC, value DESC LIMIT 5`);
+        const recent = await q(
+            `SELECT d.id, d.item_name, d.agreed_price, d.responded_at,
+                    COALESCE(NULLIF(s.shop_name,''), s.full_name) AS seller_name, b.full_name AS buyer_name
+             FROM deals d JOIN users s ON s.id = d.seller_id JOIN users b ON b.id = d.buyer_id
+             WHERE d.status = 'confirmed' ORDER BY d.responded_at DESC, d.id DESC LIMIT 10`);
+        const perDay = await q(
+            `SELECT DATE(responded_at) AS day, COUNT(*) AS deals, SUM(agreed_price) AS value
+             FROM deals WHERE status = 'confirmed' AND responded_at > DATE_SUB(CURDATE(), INTERVAL 14 DAY)
+             GROUP BY DATE(responded_at) ORDER BY day ASC`);
+        res.json({
+            totals: { deals: Number(totals.deals), value: Number(totals.value), avg_price: Number(totals.avg_price), pending: Number(pending.c) },
+            top_sellers: topSellers.map(r => ({ id: r.id, name: r.name, account_type: r.account_type, deals: Number(r.deals), value: Number(r.value) })),
+            top_buyers: topBuyers.map(r => ({ id: r.id, name: r.name, deals: Number(r.deals), value: Number(r.value) })),
+            recent: recent.map(r => ({ id: r.id, item_name: r.item_name, agreed_price: Number(r.agreed_price), responded_at: r.responded_at, seller_name: r.seller_name, buyer_name: r.buyer_name })),
+            per_day: perDay.map(r => ({ day: r.day, deals: Number(r.deals), value: Number(r.value) }))
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// My own numbers: what I sold and what I bought (confirmed deals)
+app.get('/api/analytics/deals/me', requireAuth, async (req, res) => {
+    try {
+        const [rows] = await db.promise().query(
+            `SELECT
+               (SELECT COUNT(*) FROM deals WHERE seller_id = ? AND status = 'confirmed') AS sold_count,
+               (SELECT COALESCE(SUM(agreed_price),0) FROM deals WHERE seller_id = ? AND status = 'confirmed') AS sold_value,
+               (SELECT COUNT(*) FROM deals WHERE buyer_id = ? AND status = 'confirmed') AS bought_count,
+               (SELECT COALESCE(SUM(agreed_price),0) FROM deals WHERE buyer_id = ? AND status = 'confirmed') AS bought_value,
+               (SELECT COUNT(*) FROM deals WHERE (seller_id = ? OR buyer_id = ?) AND status = 'pending') AS pending_count`,
+            [req.userId, req.userId, req.userId, req.userId, req.userId, req.userId]);
+        const r = rows[0];
+        res.json({ sold_count: Number(r.sold_count), sold_value: Number(r.sold_value), bought_count: Number(r.bought_count), bought_value: Number(r.bought_value), pending_count: Number(r.pending_count) });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
 });
 
 // --- Shop Photos ---
