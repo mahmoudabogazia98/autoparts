@@ -1581,8 +1581,14 @@ function renderRealStats() {
     // Only numbers we can actually read from the API; no invented scale
     const n = document.getElementById('statListings');
     if (!n) return;
-    const total = products.filter(p => !p.status || p.status === 'available').length;
-    n.textContent = total.toLocaleString(currentLang === 'en' ? 'en-US' : 'ar-EG');
+    if (!n.dataset.loaded) {
+        // Count from the unfiltered listing feed, not from whatever the search box is showing
+        fetch(API_URL + '/products').then(r => r.ok ? r.json() : []).then(list => {
+            const total = (Array.isArray(list) ? list : []).filter(p => !p.status || p.status === 'available').length;
+            n.dataset.loaded = '1';
+            n.textContent = total.toLocaleString(currentLang === 'en' ? 'en-US' : 'ar-EG');
+        }).catch(() => {});
+    }
     const set = (id, en, ar) => { const e = document.getElementById(id); if (e) e.textContent = currentLang === 'en' ? en : ar; };
     set('statListingsLabel', 'Listings available now', 'إعلانات متاحة دلوقتي');
     set('statChat', 'Chat', 'شات');
