@@ -144,6 +144,7 @@
         <div class="footer-bottom">
             <div class="container flex-between">
                 <p data-i18n="copyright_line">&copy; 2026 AutoParts Hub. All rights reserved.</p>
+                <p class="photo-credits" data-i18n="photo_credits">Some part photos are from Wikimedia Commons under a CC licence.</p>
                 <div class="footer-terms">
                     <a href="#" data-i18n="footer_terms_title">Terms</a> | 
                     <a href="#" data-i18n="privacy_policy">Privacy Policy</a>
@@ -259,6 +260,7 @@
             closeBtn.onclick = () => reqModal.style.display = 'none';
             window.onclick = (e) => { if (e.target == reqModal) reqModal.style.display = 'none'; };
 
+            window.fetchRequests = fetchRequests;
             async function fetchRequests() {
                 // Sync Request Limit UI if logged in
                 if (currentUser) {
@@ -292,21 +294,37 @@
                     } catch (e) { console.error('Limit sync failed', e); }
                 }
 
-                try {
-                    console.log('--- Fetching Requests Data ---');
-                    const response = await fetch(`${API_URL}/requests`);
-                    
-                    if (!response.ok) throw new Error(`Requests API error: ${response.status}`);
+                let failed = false;
+                for (let attempt = 0; attempt < 2; attempt++) {
+                    try {
+                        console.log('--- Fetching Requests Data ---');
+                        const response = await fetch(`${API_URL}/requests`);
 
-                    allRequests = await response.json();
-                    console.log('Fetched Requests:', allRequests);
-                    
-                    renderRequests();
-                } catch (err) {
-                    console.error('Failed to fetch data:', err);
-                    reqGrid.innerHTML = `<div style="text-align:center; padding:20px; color:red;">
-                        <i class="fas fa-exclamation-triangle"></i> Error loading data: ${err.message}
-                    </div>`;
+                        if (!response.ok) throw new Error(`Requests API error: ${response.status}`);
+
+                        allRequests = await response.json();
+                        failed = false;
+                        console.log('Fetched Requests:', allRequests);
+
+                        renderRequests();
+                        break;
+                    } catch (err) {
+                        console.error('Failed to fetch data (attempt ' + (attempt + 1) + '):', err);
+                        failed = true;
+                        if (attempt === 0) await new Promise(r => setTimeout(r, 1200));
+                    }
+                }
+                if (failed) {
+                    const msg = translations[currentLang].load_error || 'Could not load. Try again.';
+                    const btn = translations[currentLang].load_retry || 'Try again';
+                    reqGrid.innerHTML = `
+                        <div class="load-error">
+                            <i class="fas fa-triangle-exclamation"></i>
+                            <p>${msg}</p>
+                            <button type="button" class="btn btn-primary" onclick="fetchRequests()">${btn}</button>
+                        </div>
+                    `;
+                    paginationContainer.style.display = 'none';
                 }
             }
 

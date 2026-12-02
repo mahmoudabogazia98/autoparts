@@ -5233,3 +5233,31 @@ a.seller-info:hover .seller-avatar {
         height: 34px !important;
     }
 }
+
+/* Recoverable load failure: shown instead of an empty section when the API is unreachable */
+.load-error {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 46px 20px;
+    border: 1px dashed var(--border-color);
+    border-radius: 12px;
+    background: var(--card-bg);
+    color: var(--text-muted);
+}
+.load-error i {
+    display: block;
+    font-size: 1.7rem;
+    color: var(--primary-color);
+    margin-bottom: 12px;
+}
+.load-error p {
+    margin: 0 0 16px;
+    font-size: 1rem;
+}
+
+/* Small photo licence credit in the footer */
+.photo-credits {
+    font-size: 0.78rem;
+    opacity: 0.7;
+    margin: 6px 0 0;
+}

@@ -237,6 +237,9 @@ const translations = {
         name_ph: "e.g. John Doe",
         chat_assistant: "AutoParts Assistant",
         copyright_line: "\u00a9 2026 AutoParts Hub. All rights reserved.",
+        photo_credits: "Some part photos are from Wikimedia Commons under a CC licence.",
+        load_error: "We could not load this right now. Check your connection and try again.",
+        load_retry: "Try again",
         upload_limit_value: "2 products",
         home_title: "Home",
         theme_title: "Toggle theme",
@@ -476,6 +479,9 @@ const translations = {
         name_ph: "مثال: محمود محمد أحمد",
         chat_assistant: "مساعد مركز قطع الغيار",
         copyright_line: "\u00a9 ٢٠٢٦ مركز قطع الغيار. جميع الحقوق محفوظة.",
+        photo_credits: "بعض صور القطع من ويكيميديا كومنز بترخيص CC.",
+        load_error: "مش قادرين نحمل البيانات دلوقتي. اتأكد من الاتصال وحاول تاني.",
+        load_retry: "حاول تاني",
         upload_limit_value: "٢ منتجات",
         home_title: "الرئيسية",
         theme_title: "تغيير الوضع",
@@ -1895,41 +1901,57 @@ function handleLogout() {
 window.handleLogout = handleLogout;
 
 // --- MySQL Fetch Products ---
+let productsLoadFailed = false;
+
 async function fetchProducts() {
     if (isFetching) return;
     isFetching = true;
+    let failed = false;
     try {
         console.log('Fetching products from DB...');
-        const response = await fetch(`${API_URL}/products`);
-        
-        if (response.status === 429) {
-            const errorData = await response.json();
-            throw new Error(errorData.message_ar || 'Too many requests');
+        for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+                const response = await fetch(`${API_URL}/products`);
+
+                if (response.status === 429) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.message_ar || 'Too many requests');
+                }
+
+                if (!response.ok) throw new Error('Failed to fetch from MySQL');
+                const dbProducts = await response.json();
+
+                // MySQL is the ONLY source of truth
+                products = dbProducts;
+                failed = false;
+                console.log('✅ Products loaded from DB:', products.length);
+
+                // Sync Favorites after products are loaded
+                if (currentUser) {
+                    await syncFavoritesWithDB();
+                }
+                break;
+            } catch (err) {
+                console.error('❌ Database error (attempt ' + (attempt + 1) + '):', err);
+                failed = true;
+                if (attempt === 0) await new Promise(r => setTimeout(r, 1200));
+            }
         }
-        
-        if (!response.ok) throw new Error('Failed to fetch from MySQL');
-        const dbProducts = await response.json();
-        
-        // MySQL is the ONLY source of truth
-        products = dbProducts;
-        console.log('✅ Products loaded from DB:', products.length);
-        
-        // Sync Favorites after products are loaded
-        if (currentUser) {
-            await syncFavoritesWithDB();
-        }
-    } catch (err) {
-        console.error('❌ Database error:', err);
-        // If DB fails, we show nothing or default, but NO localstorage fallback for products
-        products = [];
-        showToast(currentLang === 'en' ? 'Database connection failed!' : 'فشل الاتصال بقاعدة البيانات!', 'error');
     } finally {
+        // A failed load keeps the page recoverable: the grid shows a retry block, not an empty section
+        productsLoadFailed = failed;
+        if (failed) products = [];
         isFetching = false;
         renderProducts();
         renderDashboard();
         updateTradingIndicator(); // Update trading indicator after fetch
     }
 }
+
+window.retryProductsLoad = function () {
+    productsLoadFailed = false;
+    fetchProducts();
+};
 
 // --- Theme & Language ---
 function updateTheme() {
@@ -2145,6 +2167,21 @@ function renderProducts(filterQuery = '', category = activeCategory) {
                 <p>${currentLang === 'en' ? 'Loading products...' : 'جاري تحميل المنتجات...'}</p>
             </div>
         `;
+        return;
+    }
+
+    // A failed feed gets an explicit block with a retry button instead of an empty grid
+    if (productsLoadFailed && products.length === 0) {
+        const msg = translations[currentLang].load_error || 'Could not load. Try again.';
+        const btn = translations[currentLang].load_retry || 'Try again';
+        el.productsGrid.innerHTML = `
+            <div class="load-error">
+                <i class="fas fa-triangle-exclamation"></i>
+                <p>${msg}</p>
+                <button type="button" class="btn btn-primary" onclick="retryProductsLoad()">${btn}</button>
+            </div>
+        `;
+        if (el.showAllBtn) el.showAllBtn.style.display = 'none';
         return;
     }
 
