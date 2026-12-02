@@ -888,10 +888,10 @@ function fixGlobalDOM() {
                         <button id="closeChat" class="chatbot-close-btn">×</button>
                     </div>
                     <div id="chatBody" class="chatbot-body">
-                        <div class="chat-msg bot">مرحباً! أنا مساعدك الذكي المطور، كيف يمكنني مساعدتك اليوم؟</div>
+                        <div class="chat-msg bot">${currentLang === 'en' ? "Hi! I'm the AutoParts assistant. How can I help you today?" : "مرحباً! أنا مساعدك الذكي المطور، كيف يمكنني مساعدتك اليوم؟"}</div>
                     </div>
                     <div class="chatbot-input">
-                        <input type="text" id="chatInput" placeholder="اكتب سؤالك هنا...">
+                        <input type="text" id="chatInput" placeholder="${currentLang === 'en' ? 'Type your question here...' : 'اكتب سؤالك هنا...'}">
                         <button id="chatSend">➤</button>
                     </div>
                 </div>

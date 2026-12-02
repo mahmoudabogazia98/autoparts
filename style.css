@@ -244,7 +244,7 @@ body {
 
 .flex-between { display: flex; justify-content: space-between; align-items: center; }
 .flex-center { display: flex; justify-content: center; align-items: center; }
-.py-40 { padding: 40px 0; }
+.py-40 { padding-top: 40px; padding-bottom: 40px; }
 .mb-20 { margin-bottom: 20px; }
 .min-vh-80 { min-height: 80vh; }
 
