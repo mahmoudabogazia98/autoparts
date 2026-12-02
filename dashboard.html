@@ -193,6 +193,14 @@
                             </div>
 
                             <div class="form-group full-width">
+                                <label for="profileAddress" data-i18n="profile_location">الموقع / المدينة</label>
+                                <div class="input-with-icon">
+                                    <span class="input-icon">📍</span>
+                                    <input type="text" id="profileAddress" placeholder="مثال: طنطا، الغربية">
+                                </div>
+                            </div>
+
+                            <div class="form-group full-width">
                                 <label for="profileBio" data-i18n="bio">Bio / About You</label>
                                 <textarea id="profileBio" rows="4" placeholder="Tell us a bit about yourself..."></textarea>
                             </div>
@@ -201,6 +209,16 @@
                                 <button type="submit" class="btn btn-primary btn-lg" data-i18n="save_changes">Save Changes</button>
                             </div>
                         </form>
+
+                        <div class="shop-photos-editor" style="margin-top:28px;">
+                            <h3 data-i18n="shop_photos_manage">صور المحل</h3>
+                            <p class="section-desc" data-i18n="shop_photos_desc">أضف صور لمحلك أو ورشتك، وتظهر في بروفايلك للناس.</p>
+                            <div id="shopPhotosEditorGrid" class="shop-photos-grid"></div>
+                            <label for="shopPhotoInput" class="btn btn-outline btn-sm" style="cursor:pointer; display:inline-flex; align-items:center; gap:8px; margin-top:12px;">
+                                <i class="fas fa-plus"></i> <span data-i18n="add_shop_photo">إضافة صورة</span>
+                            </label>
+                            <input type="file" id="shopPhotoInput" accept="image/*" hidden>
+                        </div>
                     </div>
                 </div>
             </section>

@@ -187,6 +187,15 @@ const translations = {
         sales_trend: "Sales Trend",
         category_dist: "Category Distribution",
         edit_profile_hint: "Click to Edit Profile",
+        profile_location: "Location / City",
+        shop_photos_manage: "Shop photos",
+        shop_photos_desc: "Add photos of your shop or workshop. They show on your public profile.",
+        add_shop_photo: "Add photo",
+        no_shop_photos: "No shop photos yet.",
+        photo_added: "Photo added",
+        photo_deleted: "Photo deleted",
+        photo_failed: "Could not add the photo",
+        shop_photo_limit: "Shop photo limit reached (12 photos)",
         trigger_welcome: "Welcome!"
     },
     ar: {
@@ -365,6 +374,15 @@ const translations = {
         sales_trend: "اتجاه المبيعات",
         category_dist: "توزيع المبيعات حسب الفئة",
         edit_profile_hint: "اضغط لتعديل الملف الشخصي",
+        profile_location: "الموقع / المدينة",
+        shop_photos_manage: "صور المحل",
+        shop_photos_desc: "أضف صور لمحلك أو ورشتك، وتظهر في بروفايلك للناس.",
+        add_shop_photo: "إضافة صورة",
+        no_shop_photos: "لسه مفيش صور للمحل.",
+        photo_added: "تمت إضافة الصورة",
+        photo_deleted: "تم حذف الصورة",
+        photo_failed: "مش قادر أضيف الصورة",
+        shop_photo_limit: "وصلت للحد الأقصى (12 صورة)",
         trigger_welcome: "مرحباً!"
     }
 };
@@ -1305,6 +1323,8 @@ function updateAuthUI() {
         }
         
         if (profileBio) profileBio.value = currentUser.bio || '';
+        const profileAddress = document.getElementById('profileAddress');
+        if (profileAddress) profileAddress.value = currentUser.address || '';
 
     } else {
         // Logged Out State - Reset to default
@@ -1558,6 +1578,7 @@ let salesChart = null;
 
 async function renderDashboard() {
     if (!el.userListings) return;
+    initShopPhotoUpload();
     el.userListings.innerHTML = '<div class="loader-mini"></div>';
     if (el.userSoldListings) el.userSoldListings.innerHTML = '';
 
@@ -2505,6 +2526,8 @@ function setupEventListeners() {
             el.showProfileBtn.classList.add('active');
             el.showListingsBtn.classList.remove('active');
             if (el.showRequestsBtn) el.showRequestsBtn.classList.remove('active');
+            initShopPhotoUpload();
+            loadShopPhotos();
         });
     }
 
@@ -2759,6 +2782,76 @@ function setupEventListeners() {
     });
 }
 
+// --- Shop Photos (profile pictures of the shop/workshop) ---
+async function loadShopPhotos() {
+    const grid = document.getElementById('shopPhotosEditorGrid');
+    if (!grid || !currentUser) return;
+    try {
+        const response = await fetch(`${API_URL}/shop-photos/${currentUser.id}`);
+        const photos = await response.json();
+        if (!Array.isArray(photos) || photos.length === 0) {
+            grid.innerHTML = `<p class="muted" data-i18n="no_shop_photos">${translations[currentLang].no_shop_photos || 'No shop photos yet.'}</p>`;
+            return;
+        }
+        grid.innerHTML = photos.map(photo => `
+            <div class="shop-photo" style="position:relative;">
+                <img src="${photo.image}" alt="${photo.caption || ''}">
+                <button type="button" class="btn btn-danger btn-sm" style="position:absolute; top:6px; left:6px; padding:2px 8px;" onclick="deleteShopPhoto(${photo.id})">&times;</button>
+            </div>
+        `).join('');
+    } catch (err) {
+        console.warn('Could not load shop photos:', err);
+    }
+}
+window.loadShopPhotos = loadShopPhotos;
+
+async function deleteShopPhoto(photoId) {
+    if (!confirm(currentLang === 'en' ? 'Delete this photo?' : 'تحذف الصورة دي؟')) return;
+    try {
+        const response = await fetch(`${API_URL}/shop-photos/${photoId}`, { method: 'DELETE' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Failed');
+        showToast(translations[currentLang].photo_deleted, 'success');
+        loadShopPhotos();
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+window.deleteShopPhoto = deleteShopPhoto;
+
+function initShopPhotoUpload() {
+    const input = document.getElementById('shopPhotoInput');
+    if (!input || input.dataset.wired === '1') return;
+    input.dataset.wired = '1';
+    input.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file || !currentUser) return;
+        const reader = new FileReader();
+        reader.onload = async () => {
+            try {
+                showLoading();
+                const compressed = await compressImage(reader.result, 900, 0.7);
+                const response = await fetch(`${API_URL}/shop-photos`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image: compressed })
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || translations[currentLang].photo_failed);
+                showToast(translations[currentLang].photo_added, 'success');
+                loadShopPhotos();
+            } catch (err) {
+                showToast(err.message, 'error');
+            } finally {
+                hideLoading();
+                input.value = '';
+            }
+        };
+        reader.readAsDataURL(file);
+    });
+}
+window.initShopPhotoUpload = initShopPhotoUpload;
+
 // --- Profile Update ---
 async function saveProfile(newImg = null) {
     if (!currentUser) return;
@@ -2766,12 +2859,13 @@ async function saveProfile(newImg = null) {
     const nameEl = document.getElementById('profileName');
     const phoneEl = document.getElementById('profilePhone');
     const bioEl = document.getElementById('profileBio');
+    const addressEl = document.getElementById('profileAddress');
     
     const updatedData = {
         userId: currentUser.id,
         full_name: nameEl ? nameEl.value.trim() : currentUser.full_name,
         phone: phoneEl ? phoneEl.value.trim() : currentUser.phone,
-        address: currentUser.address, // Keep existing address from DB
+        address: addressEl ? addressEl.value.trim() : currentUser.address,
         bio: bioEl ? bioEl.value.trim() : (currentUser.bio || ""),
         profile_image: newImg || (el.userAvatar ? el.userAvatar.src : currentUser.profile_image)
     };
