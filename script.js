@@ -1017,6 +1017,152 @@ if (document.readyState === 'loading') {
     applyRoleUi();
 }
 
+// --- Notifications (the bell) -------------------------------------------------
+// Every page shows the same bell: it is injected here so the markup lives in one place.
+let notifPollTimer = null;
+let notifPanelOpen = false;
+
+function notifIcon(type) {
+    if (type === 'message') return 'fa-comment-dots';
+    if (type === 'listing') return 'fa-box-open';
+    if (type.indexOf('deal_') === 0) return 'fa-handshake';
+    if (type.indexOf('verify_') === 0) return 'fa-circle-check';
+    return 'fa-bell';
+}
+
+function notifLink(n) {
+    if (n.type === 'listing' && n.ref_id) return 'product.html?id=' + n.ref_id;
+    if (n.type === 'message' || n.type.indexOf('deal_') === 0) return 'messages.html';
+    if (n.type.indexOf('verify_') === 0) return 'dashboard.html';
+    return 'index.html';
+}
+
+function notifText(n) {
+    const actor = n.actor_name || (currentLang === 'en' ? 'Someone' : 'مستخدم');
+    const item = n.text || '';
+    const ar = currentLang !== 'en';
+    const map = {
+        message: ar ? 'رسالة جديدة من ' + actor : 'New message from ' + actor,
+        listing: ar ? 'إعلان جديد: ' + item : 'New listing: ' + item,
+        deal_new: ar ? 'عرض جديد على ' + item : 'New offer on ' + item,
+        deal_confirmed: ar ? 'تم تأكيد الاتفاق على ' + item : 'Deal confirmed: ' + item,
+        deal_declined: ar ? 'تم رفض العرض على ' + item : 'Offer declined: ' + item,
+        deal_cancelled: ar ? 'تم إلغاء العرض على ' + item : 'Offer cancelled: ' + item,
+        verify_new: ar ? 'طلب توثيق جديد: ' + item : 'New verification request',
+        verify_approved: ar ? 'تم توثيق حسابك بنجاح' : 'Your account was verified',
+        verify_rejected: ar ? 'تم رفض طلب التوثيق' : 'Your verification was rejected'
+    };
+    return map[n.type] || item;
+}
+
+function notifWhen(value) {
+    if (!value) return '';
+    const when = new Date(value);
+    if (isNaN(when.getTime())) return '';
+    const mins = Math.floor((Date.now() - when.getTime()) / 60000);
+    const ar = currentLang !== 'en';
+    if (mins < 1) return ar ? 'الآن' : 'now';
+    if (mins < 60) return ar ? 'منذ ' + localizeDigits(mins) + ' دقيقة' : mins + 'm ago';
+    if (mins < 1440) return ar ? 'منذ ' + localizeDigits(Math.floor(mins / 60)) + ' ساعة' : Math.floor(mins / 60) + 'h ago';
+    return when.toLocaleDateString(ar ? 'ar-EG' : 'en-US');
+}
+
+function buildNotifBell() {
+    const tools = document.querySelector('.header-tools');
+    if (!tools || document.getElementById('notifBell')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'notif-wrap';
+    wrap.innerHTML =
+        '<button type="button" class="badge-container btn-icon" id="notifBell" title="الإشعارات" aria-label="الإشعارات" aria-expanded="false">' +
+        '<span id="notifBadge" class="badge notif-badge" style="display:none">0</span>' +
+        '<i class="fas fa-bell"></i>' +
+        '</button>' +
+        '<div class="notif-panel" id="notifPanel" hidden>' +
+        '<div class="notif-head"><strong data-i18n="notif_title">الإشعارات</strong>' +
+        '<button type="button" class="notif-mark-all" id="notifMarkAll" data-i18n="notif_mark_all">تعليم الكل كمقروء</button></div>' +
+        '<div class="notif-list" id="notifList"></div>' +
+        '</div>';
+    const fav = document.getElementById('openFavoritesModal');
+    if (fav && fav.parentElement === tools) tools.insertBefore(wrap, fav); else tools.appendChild(wrap);
+
+    const bell = document.getElementById('notifBell');
+    const panel = document.getElementById('notifPanel');
+    bell.addEventListener('click', (e) => {
+        e.stopPropagation();
+        notifPanelOpen = !notifPanelOpen;
+        panel.hidden = !notifPanelOpen;
+        bell.setAttribute('aria-expanded', notifPanelOpen ? 'true' : 'false');
+        if (notifPanelOpen) fetchNotifications();
+    });
+    document.addEventListener('click', (e) => {
+        if (!notifPanelOpen) return;
+        if (wrap.contains(e.target)) return;
+        notifPanelOpen = false;
+        panel.hidden = true;
+        bell.setAttribute('aria-expanded', 'false');
+    });
+    document.getElementById('notifMarkAll').addEventListener('click', async (e) => {
+        e.stopPropagation();
+        try {
+            await fetch(`${API_URL}/notifications/read`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: '{}' });
+        } catch (err) { /* ignore */ }
+        fetchNotifications();
+    });
+}
+
+function renderNotifications(data) {
+    const badge = document.getElementById('notifBadge');
+    const list = document.getElementById('notifList');
+    if (!badge || !list) return;
+    const unread = Number(data && data.unread) || 0;
+    badge.textContent = unread > 99 ? '99+' : localizeDigits(unread);
+    badge.style.display = unread > 0 ? 'inline-block' : 'none';
+    const items = (data && data.items) || [];
+    if (!items.length) {
+        list.innerHTML = '<p class="notif-empty" data-i18n="notif_empty">' + (currentLang === 'en' ? 'Nothing yet' : 'لا يوجد إشعارات') + '</p>';
+        return;
+    }
+    list.innerHTML = items.map(n => {
+        const unreadRow = !n.read_at;
+        return '<a class="notif-item' + (unreadRow ? ' unread' : '') + '" href="' + notifLink(n) + '" data-id="' + n.id + '">' +
+            '<span class="notif-icon"><i class="fas ' + notifIcon(n.type) + '"></i></span>' +
+            '<span class="notif-body"><span class="notif-text">' + notifText(n) + '</span>' +
+            '<span class="notif-time">' + notifWhen(n.created_at) + '</span></span>' +
+            (unreadRow ? '<span class="notif-dot"></span>' : '') +
+            '</a>';
+    }).join('');
+    list.querySelectorAll('.notif-item').forEach(a => {
+        a.addEventListener('click', () => {
+            const id = a.dataset.id;
+            try {
+                fetch(`${API_URL}/notifications/read`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ id: Number(id) }) });
+            } catch (err) { /* ignore */ }
+        });
+    });
+}
+
+async function fetchNotifications() {
+    if (!currentUser || !currentUser.id) return;
+    try {
+        const res = await fetchWithTimeout(`${API_URL}/notifications`, { credentials: 'same-origin' }, 10000);
+        if (!res.ok) return;
+        renderNotifications(await res.json());
+    } catch (err) { /* a slow poll must never break the page */ }
+}
+
+function initNotifications() {
+    if (!currentUser || !currentUser.id) return;
+    buildNotifBell();
+    fetchNotifications();
+    if (!notifPollTimer) {
+        notifPollTimer = setInterval(() => {
+            if (document.hidden) return;
+            fetchNotifications();
+        }, 25000);
+    }
+}
+window.fetchNotifications = fetchNotifications;
+
 async function init() {
     // The dashboard is for signed-in users only: send visitors to the login page
     if (window.location.pathname.includes('dashboard.html') && !currentUser) {
@@ -1045,6 +1191,7 @@ async function init() {
     updateTheme();
     updateLanguage();
     updateAuthUI();
+    initNotifications();
     setupEventListeners();
     setupDetailListeners();
     initUploadLogic();

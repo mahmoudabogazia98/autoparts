@@ -240,6 +240,49 @@ const db = {
     }
 };
 
+// One row per thing a person should hear about. Never throws into the caller: a failed
+// notification must not fail the action that caused it.
+function notifyUser(userId, type, actorId, refId, text) {
+    if (!userId) return;
+    db.query(
+        'INSERT INTO notifications (user_id, type, actor_id, ref_id, text) VALUES (?, ?, ?, ?, ?)',
+        [Number(userId), String(type).slice(0, 32), actorId ? Number(actorId) : null, refId ? Number(refId) : null, String(text || '').slice(0, 255)],
+        (err) => { if (err) console.error('[notify] could not write:', err.message); }
+    );
+}
+
+// The bell: the latest 20 and how many are unread, in one query so one poll costs one connection
+app.get('/api/notifications', requireAuth, (req, res) => {
+    db.query(
+        `SELECT n.id, n.type, n.actor_id, n.ref_id, n.text, n.read_at, n.created_at,
+                u.full_name AS actor_name,
+                (SELECT COUNT(*) FROM notifications x WHERE x.user_id = n.user_id AND x.read_at IS NULL) AS unread_total
+         FROM notifications n
+         LEFT JOIN users u ON u.id = n.actor_id
+         WHERE n.user_id = ?
+         ORDER BY n.created_at DESC, n.id DESC
+         LIMIT 20`,
+        [req.userId],
+        (err, rows) => {
+            if (err) return res.status(500).json({ error: 'Database error' });
+            const unread = rows.length ? Number(rows[0].unread_total) || 0 : 0;
+            res.json({ items: rows, unread: unread });
+        }
+    );
+});
+
+// Mark one notification read, or every one of them
+app.post('/api/notifications/read', requireAuth, (req, res) => {
+    const id = Number(req.body && req.body.id) || null;
+    const sql = id
+        ? 'UPDATE notifications SET read_at = NOW() WHERE id = ? AND user_id = ? AND read_at IS NULL'
+        : 'UPDATE notifications SET read_at = NOW() WHERE user_id = ? AND read_at IS NULL';
+    db.query(sql, id ? [id, req.userId] : [req.userId], (err) => {
+        if (err) return res.status(500).json({ error: 'Database error' });
+        res.json({ ok: true });
+    });
+});
+
 // Initialize Database Tables and Indexes
 const initializeDB = async () => {
     let connection;
@@ -466,6 +509,22 @@ const initializeDB = async () => {
                 image LONGTEXT NOT NULL,
                 status VARCHAR(20) DEFAULT 'visible',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        `);
+
+        await connection.query(`
+            CREATE TABLE IF NOT EXISTS notifications (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                type VARCHAR(32) NOT NULL,
+                actor_id INT NULL,
+                ref_id INT NULL,
+                text VARCHAR(255) NOT NULL,
+                read_at DATETIME NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_notif_user_read (user_id, read_at),
+                INDEX idx_notif_user_created (user_id, created_at),
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             )
         `);
@@ -1384,6 +1443,13 @@ app.post('/api/products', async (req, res) => {
         
         const [result] = await db.promise().query(query, values);
 
+        // Everyone else hears about a new listing; the poster does not notify himself.
+        db.query(
+            "INSERT INTO notifications (user_id, type, actor_id, ref_id, text) SELECT id, 'listing', ?, ?, ? FROM users WHERE id <> ? AND (is_suspended IS NULL OR is_suspended = 0)",
+            [userId, result.insertId, String(p.name_ar || p.name_en || 'إعلان جديد').slice(0, 120), userId],
+            (nErr) => { if (nErr) console.error('[notify listing]', nErr.message); }
+        );
+
         // 3. Update User Upload Count
         const newCount = upload_count_today + 1;
         await db.promise().query(
@@ -1808,6 +1874,7 @@ app.post('/api/messages', requireAuth, (req, res) => {
                     db.query('DELETE FROM messages WHERE id = ?', [result.insertId], () => {});
                     return res.status(500).json({ error: 'Message could not be saved safely, try again' });
                 }
+                notifyUser(recipientId, 'message', req.userId, result.insertId, String(body).slice(0, 120));
                 res.status(201).json({ message: 'Message sent', id: result.insertId });
             }
         );
@@ -2189,6 +2256,8 @@ app.put('/api/admin/verifications/:id', (req, res) => {
             [status, decision === 'reject' ? reason : null, req.userId, id],
             (updateErr) => {
                 if (updateErr) return res.status(500).json({ error: updateErr.message });
+                notifyUser(request.user_id, 'verify_' + status, req.userId, id,
+                    status === 'approved' ? 'تم توثيق حسابك بنجاح' : 'تم رفض طلب التوثيق');
                 const finish = () => auditLog(req, 'verification.' + status, 'user', request.user_id, reason || null, () => {
                     res.json({ message: status === 'approved' ? 'Seller verified' : 'Request rejected', status: status });
                 });
@@ -2468,6 +2537,11 @@ app.post('/api/verification-request', requireAuth, (req, res) => {
             [req.userId, shopName, signImage, backImage || null, shopPhone, location || null, 'pending'],
             (insertErr, result) => {
                 if (insertErr) return res.status(500).json({ error: insertErr.message });
+                db.query(
+                    "INSERT INTO notifications (user_id, type, actor_id, ref_id, text) SELECT id, 'verify_new', ?, ?, ? FROM users WHERE role = 'admin'",
+                    [req.userId, result.insertId, 'طلب توثيق جديد: ' + String(shopName).slice(0, 80)],
+                    (nErr) => { if (nErr) console.error('[notify verify_new]', nErr.message); }
+                );
                 res.status(201).json({ message: 'Verification request sent', id: result.insertId, status: 'pending' });
             }
         );
@@ -2617,6 +2691,7 @@ app.post('/api/deals', requireAuth, async (req, res) => {
         const [result] = await db.promise().query(
             'INSERT INTO deals (seller_id, buyer_id, proposed_by, item_name, agreed_price) VALUES (?, ?, ?, ?, ?)',
             [sellerId, buyerId, req.userId, item, price.toFixed(2)]);
+        notifyUser(otherId, 'deal_new', req.userId, result.insertId, item);
         res.status(201).json({ message: 'Deal proposed', id: result.insertId });
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -2671,6 +2746,10 @@ app.put('/api/deals/:id/respond', requireAuth, async (req, res) => {
         const [result] = await db.promise().query(
             "UPDATE deals SET status = ?, responded_at = NOW() WHERE id = ? AND status = 'pending'", [next, dealId]);
         if (!result.affectedRows) return res.status(409).json({ error: 'This deal already has an answer' });
+        const otherParty = Number(deal.proposed_by) === me
+            ? (me === Number(deal.seller_id) ? deal.buyer_id : deal.seller_id)
+            : deal.proposed_by;
+        notifyUser(otherParty, 'deal_' + next, me, dealId, deal.item_name || '');
         res.json({ message: 'Deal ' + next, status: next });
     } catch (err) {
         res.status(500).json({ error: err.message });
