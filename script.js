@@ -934,19 +934,35 @@ async function init() {
         });
     }
 
-    // A saved user in this browser is not a login: ask the server whether the session is real
+    // Paint the header from the saved user first, so a slow check never shows a guest navbar
+    if (currentUser && currentUser.id) updateAuthUI();
+
+    // A saved user in this browser is not a login, but only a clear "no session" answer from
+    // the server may sign someone out. A slow or failed check leaves the current UI alone.
     if (currentUser && currentUser.id) {
+        const askSession = async () => {
+            const res = await fetch(`${API_URL}/session`, { credentials: 'same-origin' });
+            if (res.status === 401) return { signedOut: true };
+            if (!res.ok) throw new Error('session check failed with status ' + res.status);
+            const data = await res.json();
+            return { signedOut: !(data && data.user) };
+        };
         try {
-            const sessionRes = await fetch(`${API_URL}/session`);
-            const sessionData = await sessionRes.json();
-            if (!sessionData || !sessionData.user) {
-                console.log('[Session] No valid session on the server, clearing local user');
+            let answer;
+            try {
+                answer = await askSession();
+            } catch (firstErr) {
+                await new Promise((resolve) => setTimeout(resolve, 1200));
+                answer = await askSession(); // one retry before deciding anything
+            }
+            if (answer.signedOut) {
+                console.log('[Session] The server says there is no session, signing out locally');
                 localStorage.removeItem('currentUser');
                 currentUser = null;
                 updateAuthUI();
             }
         } catch (err) {
-            console.warn('[Session] Could not verify session:', err);
+            console.warn('[Session] Could not verify the session, keeping the saved user:', err);
         }
     }
 
