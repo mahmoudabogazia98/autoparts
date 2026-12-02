@@ -704,7 +704,8 @@ const registerRateLimiter = (req, res, next) => {
 
 // --- Session handling (signed cookie, no extra dependencies) ---
 // The account that must always stay an admin
-const OWNER_EMAIL = 'admin@autopartshub.com';
+// The protected owner account. Set OWNER_EMAIL in the environment to move it to another account.
+const OWNER_EMAIL = String(process.env.OWNER_EMAIL || 'admin@autopartshub.com').toLowerCase();
 
 const SESSION_COOKIE = 'aph_session';
 // Fail closed: a deployed server never signs sessions with a built-in default.
@@ -1843,7 +1844,8 @@ app.get('/api/admin/users', (req, res) => {
     `;
     db.query(query, [search, like, like, like], (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
-        res.json(rows);
+        // is_owner tells the panel which row is the protected owner account
+        res.json(rows.map(r => ({ ...r, is_owner: String(r.email || '').toLowerCase() === OWNER_EMAIL ? 1 : 0 })));
     });
 });
 

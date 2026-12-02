@@ -219,7 +219,7 @@
                     const verified = Number(u.verified) === 1;
                     const suspended = Number(u.is_suspended) === 1;
                     const isAdmin = u.role === 'admin';
-                    const isOwner = String(u.email || '').toLowerCase() === 'admin@autopartshub.com';
+                    const isOwner = Number(u.is_owner) === 1;
                     const rating = Number(u.ratings_count) > 0 ? Number(u.seller_rating).toFixed(1) + ' (' + u.ratings_count + ')' : '-';
                     return `<tr>
                         <td>${u.id}</td>
