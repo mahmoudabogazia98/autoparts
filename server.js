@@ -107,13 +107,15 @@ const db = mysql.createPool({
     ...dbConfig,
     waitForConnections: true,
     connectionLimit: 1,
-    maxIdle: 1,
-    idleTimeout: 500, // drop an idle link fast so another instance can take the slot
-    queueLimit: 10, // fail fast instead of queueing behind a full database account
+    // Hold no connection between requests: an idle serverless instance costs the
+    // shared 5-connection cap nothing, and a warm instance reconnects in ~50ms.
+    maxIdle: 0,
+    idleTimeout: 200,
+    queueLimit: 5, // fail fast instead of queueing behind a full database account
+    acquireTimeout: 6000, // give up waiting for a slot instead of hanging the request
     multipleStatements: true,
-    connectTimeout: 8000,
-    enableKeepAlive: true,
-    keepAliveInitialDelay: 10000,
+    connectTimeout: 5000,
+    enableKeepAlive: false,
     ssl: {
         rejectUnauthorized: false
     }
