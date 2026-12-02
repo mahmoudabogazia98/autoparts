@@ -5199,7 +5199,29 @@ a.seller-info:hover .seller-avatar {
 }
 
 @media (max-width: 420px) {
-    .navbar .container.navbar-grid { gap: 4px; }
-    .nav-brand { display: none !important; }
-    .nav-actions { flex: 1 1 100% !important; justify-content: space-between !important; }
+    .navbar .container.navbar-grid { gap: 6px; }
+    /* Keep the site name on the phone header and drop the separate home icon instead:
+       the brand already links home, so the name is the better use of the row. */
+    .header-tools .home-icon-mobile,
+    .header-tools a[href="index.html"],
+    .header-tools a[href="./index.html"],
+    .header-tools a[href="/"] { display: none !important; }
+    .nav-brand { display: block !important; flex: 0 0 auto !important; min-width: 0 !important; }
+    .nav-brand a {
+        display: block;
+        max-width: 98px;
+        font-size: 0.68rem !important;
+        letter-spacing: 0 !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .nav-actions { flex: 1 1 auto !important; justify-content: flex-end !important; gap: 6px !important; }
+    .header-tools { gap: 6px !important; }
+    .header-tools .btn-icon,
+    .header-tools .btn-text,
+    .auth-buttons .btn {
+        min-width: 34px !important;
+        height: 34px !important;
+    }
 }
