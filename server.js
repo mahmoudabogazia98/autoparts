@@ -108,7 +108,7 @@ const db = mysql.createPool({
     waitForConnections: true,
     connectionLimit: 2,
     maxIdle: 1,
-    idleTimeout: 10000,
+    idleTimeout: 1000, // drop an idle link within a second so another instance can take the slot
     queueLimit: 25,
     multipleStatements: true,
     connectTimeout: 8000,
