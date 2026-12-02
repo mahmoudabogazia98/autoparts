@@ -2147,18 +2147,27 @@ app.get('/api/admin/users/:id/detail', async (req, res) => {
 // The other direction is the verification flow, so it is not available here.
 app.put('/api/admin/users/:id/account-type', (req, res) => {
     const targetId = Number(req.params.id);
-    const accountType = req.body.account_type === 'individual' ? 'individual' : null;
-    if (!targetId || !accountType) return res.status(400).json({ error: 'Invalid account type' });
+    const wanted = req.body.account_type === 'individual' ? 'individual'
+        : (req.body.account_type === 'shop' ? 'shop' : null);
+    if (!targetId || !wanted) return res.status(400).json({ error: 'Invalid account type' });
+    const shopName = String(req.body.shop_name || '').trim();
     db.query('SELECT id, full_name, account_type FROM users WHERE id = ?', [targetId], (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
         if (rows.length === 0) return res.status(404).json({ error: 'User not found' });
-        if (rows[0].account_type !== 'shop') {
-            return res.status(409).json({ error: 'This account is already an individual' });
+        const current = rows[0].account_type || 'individual';
+        if (current === wanted) {
+            return res.status(409).json({ error: 'This account already has that type' });
         }
-        db.query("UPDATE users SET account_type = 'individual', shop_name = NULL, verified = 0 WHERE id = ?", [targetId], (updateErr) => {
+        const sql = wanted === 'shop'
+            ? "UPDATE users SET account_type = 'shop', shop_name = ? WHERE id = ?"
+            : "UPDATE users SET account_type = 'individual', shop_name = NULL, verified = 0 WHERE id = ?";
+        const params = wanted === 'shop'
+            ? [shopName || rows[0].full_name, targetId]
+            : [targetId];
+        db.query(sql, params, (updateErr) => {
             if (updateErr) return res.status(500).json({ error: updateErr.message });
-            auditLog(req, 'user.account_type.individual', 'user', targetId, rows[0].full_name, () => {
-                res.json({ message: 'Account is now an individual', account_type: 'individual' });
+            auditLog(req, 'user.account_type.' + wanted, 'user', targetId, rows[0].full_name, () => {
+                res.json({ message: 'Account type updated', account_type: wanted });
             });
         });
     });
