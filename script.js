@@ -872,7 +872,20 @@ function applyRoleUi() {
         setVisible('openUploadBtnHome', !signedIn || isShop);
         if (signedIn && !isShop) {
             setVisible('homeUploadLimit', false);
-            placeNote('individual_no_listings_home');
+            // The upload group is hidden for an individual, so put the note where it is seen:
+            // at the top of the main content, not inside the hidden group.
+            const mainEl = document.querySelector('main.container') || document.querySelector('main');
+            const oldNote = document.getElementById('roleNote-individual_no_listings_home');
+            if (oldNote) oldNote.remove();
+            if (mainEl) {
+                const note = document.createElement('div');
+                note.id = 'roleNote-individual_no_listings_home';
+                note.setAttribute('dir', currentLang === 'en' ? 'ltr' : 'rtl');
+                note.style.cssText = 'margin:18px 0 0;padding:12px 16px;border-radius:12px;font-size:14px;line-height:1.7;'
+                    + 'background:var(--card-bg);color:var(--secondary-color);border:1px solid var(--border-color);';
+                note.textContent = roleNoteFor('individual_no_listings_home');
+                mainEl.insertBefore(note, mainEl.firstChild);
+            }
         }
     }
 
