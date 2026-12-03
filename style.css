@@ -5660,3 +5660,29 @@ input:focus, select:focus, textarea:focus { outline: none; box-shadow: var(--foc
 @media (min-width: 701px) {
     #usersTable .admin-actions .btn { height: 28px; padding: 0 10px; font-size: 0.75rem; line-height: 1; display: inline-flex; align-items: center; border-radius: 8px; }
 }
+/* Admin users table: compact rows, badge inline with the name */
+.admin-user-line { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.admin-user-line .admin-role { flex: 0 0 auto; white-space: nowrap; }
+.admin-user-email { word-break: normal; overflow-wrap: anywhere; }
+#usersTable .admin-user-cell { flex-wrap: nowrap; }
+@media (min-width: 701px) {
+    #usersTable td { padding: 8px 10px; height: 56px; }
+    #usersTable td:nth-child(2) { min-width: 240px; }
+    #usersTable td:nth-child(3), #usersTable th:nth-child(3) { text-align: center; }
+}
+/* Admin tabs: even pills, clear active state, clean gap above the search box */
+.admin-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px; margin-bottom: var(--sp-4); background: var(--bg-color, rgba(9,132,227,0.05)); border: 1px solid var(--border-color); border-radius: 999px; width: fit-content; max-width: 100%; }
+.admin-tab { min-width: 96px; height: 36px; padding: 0 18px; border: 1px solid transparent; background: transparent; color: var(--text-muted); font-size: 0.88rem; font-weight: 600; border-radius: 999px; text-align: center; box-shadow: none; }
+.admin-tab:hover { color: var(--primary-color); border-color: transparent; background: rgba(9,132,227,0.08); }
+.admin-tab.active { background: var(--primary-color); color: #fff; box-shadow: 0 2px 8px rgba(9,132,227,0.25); }
+.admin-tab-panel { padding-top: 0; }
+@media (max-width: 700px) { .admin-tabs { border-radius: 18px; width: 100%; } .admin-tab { flex: 1 0 auto; min-width: 0; padding: 0 12px; } }
+.admin-user-email { white-space: nowrap; overflow-wrap: normal; }
+@media (min-width: 701px) { #usersTable td:nth-child(2) { min-width: 300px; white-space: nowrap; } }
+@media (min-width: 701px) {
+    #usersTable td, #usersTable th { padding-inline: 7px; }
+    #usersTable td:nth-child(2) { min-width: 0; }
+    #usersTable td:nth-child(1), #usersTable th:nth-child(1) { padding-inline: 6px; width: 1%; }
+    #usersTable .admin-actions { gap: 4px; }
+    #usersTable .admin-actions .btn { padding: 0 8px; }
+}
