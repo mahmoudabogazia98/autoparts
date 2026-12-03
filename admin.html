@@ -236,7 +236,6 @@
                                 <span class="admin-user-main">
                                     <span class="admin-user-line">
                                         <a href="#" class="admin-user-name" onclick="adminOpenUser(${u.id}); return false;">${displayName}</a>
-                                        ${u.account_type ? '<span class="admin-role">' + (String(u.account_type) === 'shop' ? t('Shop', 'محل') : t('Individual', 'فرد')) + '</span>' : ''}
                                         ${verified ? '<span class="verified-badge"><i class="fas fa-circle-check"></i></span>' : ''}
                                         ${isAdmin ? '<span class="admin-role">' + t('Admin', 'أدمن') + '</span>' : ''}
                                         ${suspended ? '<span class="admin-role suspended-role">' + t('Suspended', 'موقوف') + '</span>' : ''}
@@ -245,8 +244,8 @@
                                 </span>
                             </div>
                         </td>
-                        <td data-label="${t('Role', 'الدور')}">${String(u.account_type) === 'shop' ? t('Shop', 'محل') : t('Individual', 'فرد')}</td>
                         <td data-label="${t('Phone', 'الهاتف')}">${u.phone || '-'}</td>
+                        <td data-label="${t('Role', 'الدور')}">${String(u.account_type) === 'shop' ? t('Shop', 'محل') : t('Individual', 'فرد')}</td>
                         <td data-label="${t('Listings', 'الإعلانات')}">${num(u.listings_count || 0)}</td>
                         <td data-label="${t('Rating', 'التقييم')}">${rating}</td>
                         <td data-label="${t('Joined', 'تاريخ التسجيل')}">${fmtDate(u.created_at)}</td>
@@ -265,7 +264,7 @@
                 }).join('');
                 el('usersTable').innerHTML = `
                     <thead><tr>
-                        <th>#</th><th>${t('Name', 'الاسم')}</th><th>${t('Role', 'الدور')}</th><th>${t('Phone', 'الهاتف')}</th>
+                        <th>#</th><th>${t('Name', 'الاسم')}</th><th>${t('Phone', 'الهاتف')}</th><th>${t('Role', 'الدور')}</th>
                         <th>${t('Listings', 'الإعلانات')}</th><th>${t('Rating', 'التقييم')}</th><th>${t('Joined', 'تاريخ التسجيل')}</th>
                         <th>${t('Last seen', 'آخر ظهور')}</th><th>${t('Actions', 'إجراءات')}</th>
                     </tr></thead>
