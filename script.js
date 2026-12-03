@@ -1140,7 +1140,7 @@ function applyVerificationCopy() {
     const signLabel = document.getElementById('verifSignLabel');
     const nameInput = document.getElementById('verifShopName');
     if (isShop) {
-        intro.textContent = 'توثيق المحل محتاج إثبات إن المحل بتاعك: صورة لافتة المحل، وصورة بطاقة الرقم القومي للمالك (وش وظهر)، ورقم البطاقة، والاسم زي ما هو مكتوب فيها، ورقم تليفون المحل. المالك هيراجع الطلب ويفعّل علامة التوثيق على بروفايلك.';
+        intro.textContent = 'توثيق المحل بيحتاج بيانات المالك عشان المراجع يتأكد بنفسه: صورة لافتة المحل، وصورة بطاقة الرقم القومي للمالك (وش وظهر)، ورقم البطاقة، والاسم زي ما هو مكتوب فيها، ورقم تليفون المحل. صورة اللافتة مع البطاقة بتساعد المراجع، بس لوحدها مش دليل إن المحل ملكك. المالك بيراجع الطلب بإيده، ولو وافق بيفعّل علامة التوثيق على بروفايلك.';
         if (nameLabel) nameLabel.textContent = 'اسم المحل';
         if (phoneLabel) phoneLabel.textContent = 'رقم تليفون المحل (أرضي أو موبايل المحل)';
         if (signLabel) signLabel.textContent = 'صورة لافتة المحل';

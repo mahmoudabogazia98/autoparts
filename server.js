@@ -2609,7 +2609,7 @@ app.post('/api/verification-request', requireAuth, (req, res) => {
     db.query('SELECT account_type FROM users WHERE id = ?', [req.userId], (typeErr, typeRows) => {
     if (typeErr) return res.status(500).json({ error: typeErr.message });
     const isShopAccount = String((typeRows[0] || {}).account_type || '') === 'shop';
-    // A shop proves ownership with the owner's national ID, not just a photo of the shop sign
+    // A shop must send the owner's national ID details so a human reviewer can check them (this alone does not prove ownership)
     if (isShopAccount && (!idFrontImage || !backImage || !idNumber || !idName)) {
         return res.status(400).json({
             error: 'Shop verification needs the owner national ID: front photo, back photo, the ID number and the name on the card',
