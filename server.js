@@ -3040,7 +3040,23 @@ app.get('/api/analytics/sales/:userId', requireAuth, async (req, res) => {
     }
 });
 
-// Serve static files
+// Serve static files, but never the backend source, the dev scripts or the project
+// config. express.static serves this whole directory, which is how /server.js and
+// the dev scripts stayed downloadable even after vercel.json stopped publishing them.
+const PRIVATE_FILES = new Set([
+    '/server.js', '/package.json', '/package-lock.json', '/vercel.json',
+    '/.gitignore', '/.env', '/database_structure.md', '/run_server.bat',
+    '/check_db.js', '/check_requests.js', '/clear-data.js',
+    '/reset_db_v3.js', '/reset_users.js', '/test_bcrypt.js'
+]);
+app.use((req, res, next) => {
+    const p = String(req.path || '').toLowerCase();
+    if (PRIVATE_FILES.has(p) || p.startsWith('/.') || p === '/node_modules' || p.startsWith('/node_modules/')) {
+        return res.status(404).type('text/plain').send('Not found');
+    }
+    next();
+});
+
 app.use(express.static(path.join(__dirname, '.')));
 
 // Root Route
